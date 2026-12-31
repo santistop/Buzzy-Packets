@@ -17,7 +17,7 @@ function setStatus(s){
   const st = [s.tossup, ...s.bonuses].filter(Boolean).map(q=>statusOf(q.uid)).filter(Boolean);
   return !st.length ? '' : st.every(x=>x === 'correct') ? 'correct' : st.every(x=>x === 'miss') ? 'miss' : 'mixed';
 }
-const STATUS_TEXT = { '':'not tried', correct:'correct', miss:'missed', mixed:'partly correct' }, STATUS_SIGN = { '':'', correct:'✓', miss:'✗', mixed:'½' };
+const STATUS_TEXT = { '':'not tried', correct:'correct', miss:'missed', mixed:'partly correct' }, STATUS_ICON = { correct:'check', miss:'cross' };
 function drawReader(){
   const s = D.sets[D.idx];
   if (!s){ fill(D.main, h('p', { class:'hint' }, 'This packet has no questions.')); return; }
@@ -27,7 +27,7 @@ function drawReader(){
   D.main.scrollTop = 0;
   const flaggedSet = (x)=>[x.tossup, ...x.bonuses].some(q=>q && markOf(q.uid).flagged);
   fill(D.side, D.sets.map((x, i)=>{ const st = setStatus(x), n = (x.tossup || x.bonuses[0]).n, fl = flaggedSet(x);
-    return h('button', { type:'button', class:'cell s-' + st, 'aria-current': String(i === D.idx), 'aria-label': `Question ${n}, ${STATUS_TEXT[st]}${fl ? ', flagged' : ''}`, onclick: ()=>moveReader(i - D.idx) }, n, h('small', {}, STATUS_SIGN[st] + (fl ? '⚑' : ''))); }));
+    return h('button', { type:'button', class:'cell s-' + st, 'aria-current': String(i === D.idx), 'aria-label': `Question ${n}, ${STATUS_TEXT[st]}${fl ? ', flagged' : ''}`, onclick: ()=>moveReader(i - D.idx) }, n, h('small', {}, st === 'mixed' ? 'half' : STATUS_ICON[st] ? icon(STATUS_ICON[st]) : '', fl ? icon('flag') : '')); }));
 }
 function readerQuestion(q, p){
   const shown = D.shown.has(q.uid), m = markOf(q.uid), text = h('div', { class:'qtext', rich: q.question });
@@ -36,12 +36,12 @@ function readerQuestion(q, p){
   return h('div', { class:'reader-q', 'data-uid': q.uid },
     h('div', { class:'actions' }, kindBadge(q), h('span', { class:'hint' }, topicLine(q))), text,
     shown ? h('div', { class:'answer-box' }, h('b', {}, 'Answer: '), h('span', { rich: q.answer || 'No answer was found in the packet.' })) : btn('Show answer', ()=>{ D.shown.add(q.uid); drawReader(); }, 'primary'),
-    h('div', { class:'actions' },
-      shown && got === undefined && [btn('Got it', ()=>mark(true)), btn('Missed it', ()=>mark(false))],
-      got !== undefined && h('span', { class: got ? 'ok' : 'err' }, got ? 'Marked correct' : 'Marked missed. It will come back in your review queue.'),
-      btn('Read aloud', ()=>{ stopReader(); D.stop = readAloud(q.question, text, { onProgress(){}, onRead(){}, onDone(){ D.stop = null; } }); }, 'quiet'),
-      btn(m.flagged ? 'Flagged' : 'Flag', ()=>{ setMark(q.uid, { flagged: !m.flagged }); drawReader(); }, m.flagged ? 'on' : 'quiet'),
-      btn(m.note ? 'Edit note' : 'Add note', ()=>noteDialog(q), 'quiet'), pageButton(p, q)),
+    shown && got === undefined && h('div', { class:'actions' }, btn([icon('check'), 'Got it'], ()=>mark(true)), btn([icon('cross'), 'Missed it'], ()=>mark(false))),
+    got !== undefined && h('p', { class: got ? 'ok' : 'err', style:'margin:0' }, got ? 'Marked correct' : 'Marked missed. It will come back in your review queue.'),
+    h('div', { class:'actions tools' },
+      btn('Read aloud', ()=>{ stopReader(); D.stop = readAloud(q.question, text, { onProgress(){}, onRead(){}, onDone(){ D.stop = null; } }); }, 'text'),
+      btn(m.flagged ? 'Remove flag' : 'Flag', ()=>{ setMark(q.uid, { flagged: !m.flagged }); drawReader(); }, 'text'),
+      btn(m.note ? 'Edit note' : 'Add note', ()=>noteDialog(q), 'text'), pageButton(p, q)),
     m.note && h('p', { class:'hint', style:'white-space:pre-wrap' }, 'Note: ' + m.note));
 }
 function noteDialog(q){
@@ -93,8 +93,8 @@ function results(out){
   fill(out, h('div', { class:'actions spread' }, h('p', { class:'hint' }, plural(hits.length, 'question') + (hits.length > 100 ? ', first 100 shown' : '')), hits.length > 0 && btn('Play these', ()=>go('setup', { title: f.q ? `Search: ${f.q}` : 'Search results', uids: hits.map(x=>x.q.uid) }))),
     hits.slice(0, 100).map(({ q, p, inAnswer })=>{
       const a = h('p', { class:'ok', rich:'Answer: ' + q.answer, hidden: true });
-      return h('div', { class:'result' }, h('div', { class:'actions' }, kindBadge(q), h('span', { class:'hint' }, `${packetName(p)}, ${q.n} · ${topicLine(q)}`), inAnswer && h('span', { class:'badge warn' }, 'matches the answer')),
+      return h('div', { class:'result' }, h('div', { class:'actions' }, kindBadge(q), h('span', { class:'hint' }, `${packetName(p)}, question ${q.n}. ${topicLine(q)}`), inAnswer && h('span', { class:'badge warn' }, 'matches the answer')),
         h('p', { rich: q.question, style:'white-space:pre-wrap' }), a,
-        h('div', { class:'actions' }, btn('Show answer', (e)=>{ a.hidden = !a.hidden; e.target.textContent = a.hidden ? 'Show answer' : 'Hide answer'; }, 'quiet'), btn('Open in reader', ()=>openReader({ title: packetName(p), packets: [p], uid: q.uid, key: p.id }), 'quiet')));
+        h('div', { class:'actions' }, btn('Show answer', (e)=>{ a.hidden = !a.hidden; e.target.textContent = a.hidden ? 'Show answer' : 'Hide answer'; }, 'text'), btn('Open in reader', ()=>openReader({ title: packetName(p), packets: [p], uid: q.uid, key: p.id }), 'text')));
     }));
 }

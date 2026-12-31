@@ -16,6 +16,37 @@ function h(tag, props, ...kids){
 }
 function fill(el, ...kids){ el.replaceChildren(...kids.flat(9).filter(c=>c != null && c !== false)); return el; }
 const btn = (label, onclick, cls, extra)=> h('button', { type:'button', class: cls, onclick, ...extra }, label);
+// One consistent icon set, drawn for this app.
+const ICONS = { check:'M5 13l4.5 4.5L19 7', cross:'M6 6l12 12M18 6L6 18', star:'M12 4l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L12 16.3 7 19.2l1.2-5.6L4 9.8l5.6-.6z', flag:'M6 21V4h11l-2.5 4L17 12H6', more:'M5 12h.01M12 12h.01M19 12h.01', plus:'M12 5v14M5 12h14', up:'M12 19V5M6 11l6-6 6 6', down:'M12 5v14M6 13l6 6 6-6' };
+function icon(name, label){
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('class', 'i'); s.setAttribute('viewBox', '0 0 24 24'); if (label){ s.setAttribute('role', 'img'); s.setAttribute('aria-label', label); } else s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', ICONS[name]); if (name === 'more') s.style.strokeWidth = 4; s.append(p); return s;
+}
+// A button that opens a short list of less-used actions: [[label, action, class]].
+let openMenu = null;
+function closeMenu(){ if (!openMenu) return; const { list, button } = openMenu; openMenu = null; list.remove(); button.setAttribute('aria-expanded', 'false'); document.dispatchEvent(new Event('menuclosed')); }
+function menu(label, items){
+  const button = h('button', { type:'button', class:'icon', 'aria-label': label, title: label, 'aria-haspopup':'menu', 'aria-expanded':'false', onclick: ()=>{
+    if (openMenu && openMenu.button === button){ closeMenu(); return; }
+    closeMenu();
+    const list = h('div', { class:'menu-list', role:'menu' }, items.filter(Boolean).map(([t, fn, cls])=>h('button', { type:'button', role:'menuitem', class: cls, onclick: ()=>{ closeMenu(); fn(); } }, t)));
+    (button.closest('dialog') || document.body).append(list);
+    const b = button.getBoundingClientRect(), l = list.getBoundingClientRect();
+    list.style.left = Math.max(8, Math.min(b.right - l.width, innerWidth - l.width - 8)) + 'px'; list.style.top = (b.bottom + l.height + 8 > innerHeight ? Math.max(8, b.top - l.height - 4) : b.bottom + 4) + 'px';
+    openMenu = { list, button }; button.setAttribute('aria-expanded', 'true'); list.firstChild.focus({ focusVisible: false });
+  } }, icon('more'));
+  return button;
+}
+document.addEventListener('pointerdown', (e)=>{ if (openMenu && !openMenu.list.contains(e.target) && !openMenu.button.contains(e.target)) closeMenu(); });
+document.addEventListener('scroll', (e)=>{ if (openMenu && e.target.contains && !openMenu.list.contains(e.target)) closeMenu(); }, true);
+document.addEventListener('keydown', (e)=>{
+  if (!openMenu) return;
+  const all = [...openMenu.list.children], i = all.indexOf(document.activeElement);
+  if (e.key === 'Escape'){ const b = openMenu.button; e.preventDefault(); e.stopPropagation(); closeMenu(); b.focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); e.stopPropagation(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
+  else if (e.key === 'Tab') closeMenu();
+}, true);
 const chip = (label, on, onclick, title)=> h('button', { type:'button', class:'chip', 'aria-pressed': String(!!on), onclick, title }, label);
 let fieldSeq = 0;
 function field(label, input, hint){
@@ -62,13 +93,13 @@ const plural = (n, w)=> `${n} ${w}${n === 1 ? '' : 's'}`;
 const typing = (e)=> /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
 function shuffled(list){ const a = list.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const kindBadge = (q)=> h('span', { class:'badge ' + (q.kind === 'BONUS' ? 'bonus' : 'toss') }, q.kind === 'BONUS' ? 'Bonus' : 'Toss-up');
-const topicLine = (q)=> [q.category, q.subtopic, q.type].filter(Boolean).join(' · ');
+const topicLine = (q)=> [q.category, q.subtopic, q.type].filter(Boolean).join(', ');
 
 const TABS = [['home','Packets'],['room','Play online'],['search','Search'],['progress','Progress'],['settings','Settings']];
 const RENDER = {};           // screen name -> function that draws it
 let currentScreen = 'home';
 function go(name, ...args){
-  currentScreen = name;
+  currentScreen = name; closeMenu();
   if (document.activeElement) document.activeElement.blur();   // the old screen's button must not keep the keyboard
   document.body.classList.remove('focus');
   document.body.classList.toggle('playing', name === 'match' || (name === 'room' && !!ON && ON.inGame()));

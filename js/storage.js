@@ -114,12 +114,13 @@ const PREFS_KEY = 'scibowlReaderPrefs';
 const PREF_DEFAULTS = {
   playerName:'', mode:'solo', teamAName:'Team A', teamBName:'Team B', tossSeconds:5, bonusSeconds:20, tossPoints:4, bonusPoints:10, negPoints:4,
   official:true, alwaysBonus:false, bossup:false, cues:true, askTyped:true, autoRead:true, voiceName:'', rate:1,
-  theme:'dark', textScale:1, lineHeight:1.5, manifestUrl:'', kinds:'pairs', shuffle:false, format:'practice', readerPos:{}
+  theme:'system', look: 2, textScale:1, lineHeight:1.5, manifestUrl:'', kinds:'pairs', shuffle:false, format:'practice', readerPos:{}
 };
 let prefs = { ...PREF_DEFAULTS };
 function loadPrefs(){
   try {
     prefs = { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+    if (prefs.look !== 2 || !/"look":2/.test(localStorage.getItem(PREFS_KEY) || '"look":2')){ prefs.look = 2; prefs.theme = 'system'; }   // the new design starts in the device's own mode
     if (!prefs.manifestUrl) prefs.manifestUrl = localStorage.getItem('scibowlReaderManifestUrl') || '';
   } catch(e){}
 }

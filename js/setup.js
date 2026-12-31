@@ -34,7 +34,7 @@ RENDER.setup = function(src){
       duo && check('Bossups: open every bonus to both teams, and either can buzz', prefs.bossup, (v)=>{ savePrefs({ bossup: v }); redraw(); }),
       check('Always read the bonus, even when the toss-up is missed', prefs.alwaysBonus, set('alwaysBonus')),
       check('Read questions aloud automatically', prefs.autoRead, set('autoRead')),
-      h('p', { class:'hint' }, 'Timers, points and the reading voice are in ', btn('Settings', ()=>go('settings'), 'quiet'), '.')),
+      h('p', { class:'hint' }, 'Timers, points and the reading voice are in ', btn('Settings', ()=>go('settings'), 'text'), '.')),
     duo && h('section', { class:'card' }, h('h2', {}, 'Phone buzzers'), h('div', { id:'buzzerCard' })),
     h('div', { class:'actions spread', style:'margin-top:1.4rem' }, h('p', { class:'hint', id:'setupCount' }, total ? `${plural(total, 'question')} ready` : 'No questions match these choices.'),
       btn('Start match', ()=>startMatch(G.src.title, chooseSets(true)), 'primary', { id:'startMatchBtn', disabled: !total }))));

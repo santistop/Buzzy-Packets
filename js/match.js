@@ -24,7 +24,7 @@ function startMatch(title, sets){
 }
 function enterMatch(){
   go('match');
-  $('nameA').textContent = M.solo ? 'Score' : M.labelA; $('nameB').textContent = M.labelB; $('panelB').hidden = M.solo;
+  $('panelA').className = 'scorecard ' + (M.solo ? 'solo-lamp' : 'tc0'); $('nameA').textContent = M.solo ? 'Score' : M.labelA; $('nameB').textContent = M.labelB; $('panelB').hidden = M.solo;
   $('clock').hidden = !M.clock;
   clearInterval(run.clockTimer); run.clockAt = performance.now();
   if (M.clock) run.clockTimer = setInterval(tickClock, 250);
@@ -155,9 +155,9 @@ function buzz(team, player){
 }
 function drawFlag(){
   const f = $('buzzFlag'), t = M.buzzedTeam, on = M.phase === 'buzzed' && !(M.solo);
-  f.hidden = !on; f.className = 'buzz-flag ' + (t === 'B' ? 'b' : 'a');
-  if (on) f.textContent = !isOpen() ? `${label(t)} answering` : `${M.pending.player ? M.pending.player + ', ' : ''}${label(t)} buzzed in`;
-  $('panelA').classList.toggle('buzzed', M.phase === 'buzzed' && t === 'A'); $('panelB').classList.toggle('buzzed', M.phase === 'buzzed' && t === 'B');
+  f.hidden = !on;
+  if (on) f.textContent = !isOpen() ? `${label(t)} answering` : `${M.pending.player ? M.pending.player + ', ' : ''}${label(t)}`;
+  $('playArea').className = 'livemain' + (M.phase === 'buzzed' ? ' flood ' + (M.solo ? 'solo-lamp' : t === 'B' ? 'tc1' : 'tc0') : '');   // the lamp
 }
 function remember(){
   undoStack.push(JSON.stringify({ ...M, qs: undefined, sets: undefined, clock: undefined, _t: run.remaining, _tt: run.total }));
@@ -230,10 +230,10 @@ function drawQuestion(){
 function drawMeta(){
   const q = cur(), on = markOf(q.uid).flagged;
   const bonusFor = M.stage === 'bonus' && M.rules.bossup ? ', bossup for both teams' : M.stage === 'bonus' && !M.solo && M.bonusTeam ? ` for ${label(M.bonusTeam)}` : '';
-  fill($('stageMeta'), kindBadge(q), h('span', {}, topicLine({ ...q, subtopic:'' }) + bonusFor),
-    btn(on ? 'Flagged' : 'Flag', (e)=>{ e.currentTarget.blur(); toggleFlag(); }, on ? 'on' : ''),
-    !M.solo && btn('Moderator window', openModWindow),
-    btn('End match', ()=>confirmBox('End this match?', 'Your results so far will be saved.', 'End match', endMatch)));
+  fill($('stageMeta'), kindBadge(q), h('span', {}, topicLine({ ...q, subtopic:'' }) + bonusFor), h('span', { class:'push' }),
+    btn([icon('flag'), on ? 'Flagged' : 'Flag'], (e)=>{ e.currentTarget.blur(); toggleFlag(); }, 'mini ' + (on ? 'on' : 'quiet')),
+    !M.solo && btn('Moderator window', openModWindow, 'mini quiet'),
+    btn('End match', ()=>confirmBox('End this match?', 'Your results so far will be saved.', 'End match', endMatch), 'mini quiet'));
 }
 function toggleFlag(){ const q = cur(); setMark(q.uid, { flagged: !markOf(q.uid).flagged }); drawMeta(); }
 
@@ -245,9 +245,9 @@ function actionsNow(){
   else if (p === 'reading' || p === 'live'){
     if (!isOpen()){
       if (M.solo || M.bonusTeam) add('Answer given', 'Space', 'primary', ()=>buzz(M.bonusTeam || 'A'));
-      else { add(M.labelA + ' answers', '←', 'buzz-btn a', ()=>buzz('A')); add(M.labelB + ' answers', '→', 'buzz-btn b', ()=>buzz('B')); }
-    } else if (M.solo) add('Buzz', 'Space', 'buzz-btn a', ()=>buzz('A'));
-    else { add(M.labelA + ' buzz', '←', 'buzz-btn a', ()=>buzz('A'), canBuzz('A')); add(M.labelB + ' buzz', '→', 'buzz-btn b', ()=>buzz('B'), canBuzz('B')); }
+      else { add(M.labelA + ' answers', '←', 'buzz-btn ' + (M.solo ? 'solo-lamp' : 'tc0'), ()=>buzz('A')); add(M.labelB + ' answers', '→', 'buzz-btn tc1', ()=>buzz('B')); }
+    } else if (M.solo) add('Buzz', 'Space', 'buzz-btn ' + (M.solo ? 'solo-lamp' : 'tc0'), ()=>buzz('A'));
+    else { add(M.labelA, '←', 'buzz-btn ' + (M.solo ? 'solo-lamp' : 'tc0'), ()=>buzz('A'), canBuzz('A')); add(M.labelB, '→', 'buzz-btn tc1', ()=>buzz('B'), canBuzz('B')); }
     add('No answer', 'N', 'quiet', ()=>{ remember(); reveal(); });
   } else if (p === 'buzzed'){
     if (M.solo && !M.answerShown) add('Show answer', 'Space', 'primary', ()=>{ showAnswer(); drawControls(); });
@@ -351,17 +351,17 @@ RENDER.end = function(m){
   const flagged = done.map(e=>m.qs[e.uid]).filter(q=>markOf(q.uid).flagged);
   const negs = done.flatMap(e=>e.attempts).filter(a=>a.outcome === 'neg').length;
   fill($('screen-end'), h('div', { class:'page' }, h('h1', {}, 'Results: ' + m.title),
-    h('div', { class:'final' }, teamsOf(m).map((t, i)=>({ ...t, i })).sort((a, b)=>b.score - a.score).map(t=>h('div', { class:'tc' + t.i % 8 }, h('b', {}, t.score), m.solo ? 'points' : t.name + (t.gone ? ' (deleted)' : '')))),
-    h('p', { class:'hint', style:'text-align:center' }, `${mine.filter(x=>x.o === 'correct').length} of ${done.length} correct, ${plural(negs, 'neg')}` + (m.gift ? `. Negs would have given an opponent ${m.gift} points.` : '.')),
-    h('div', { class:'actions', style:'justify-content:center;margin-top:1.2rem' },
-      btn('Download results', ()=>downloadReport(m), 'primary', { disabled: !done.length }),
+    h('div', { class:'final' }, teamsOf(m).map((t, i)=>({ ...t, i })).sort((a, b)=>b.score - a.score).map(t=>h('div', { class: m.solo ? 'solo-lamp' : 'tc' + t.i % 8 }, h('b', {}, t.score), m.solo ? 'points' : t.name + (t.gone ? ' (deleted)' : '')))),
+    h('p', { class:'hint' }, `${mine.filter(x=>x.o === 'correct').length} of ${done.length} correct, ${plural(negs, 'neg')}` + (m.gift ? `. Negs would have given an opponent ${m.gift} points.` : '.')),
+    h('div', { class:'actions', style:'margin-top:1.4rem' },
+      btn('Download results', ()=>downloadReport(m), room ? '' : 'primary', { disabled: !done.length }),
       missed.length > 0 && btn(`Replay ${plural(missed.length, 'missed question')}`, ()=>go('setup', { title:'Missed from ' + m.title, uids: missed.filter(u=>S.byUid.has(u)) })),
       room && btn('Back to the room', ()=>go('room'), 'primary'),
       m.keepAs && !S.packets.some(p=>p.id === m.keepAs) && btn('Save questions to my packets', (e)=>{ keepOnline(m); e.currentTarget.remove(); }),
       !m.online && btn('Play again', ()=>startMatch(m.title, m.sets.map(s=>({ tossup: s.t ? m.qs[s.t] : null, bonuses: s.b.map(u=>m.qs[u]) })))),
       btn('Back to packets', ()=>go('home'), 'quiet')),
-    h('p', { class:'hint', style:'text-align:center;margin-top:.6rem' }, 'Attach the results file to the Claude chat that wrote the packet for an overview of strengths and weaknesses.'),
-    by.size > 0 && h('section', { class:'card' }, h('h2', {}, m.solo ? 'By topic' : teamOnly ? 'Answered by the team, by topic' : 'Answered by any team, by topic'), topicTable([...by].map(([k, t])=>({ name: k, n: t.n, c: t.c, negs: t.g })))),
+    h('p', { class:'hint', style:'margin-top:.8rem' }, 'Attach the results file to the Claude chat that wrote the packet for an overview of strengths and weaknesses.'),
+    by.size > 0 && h('section', {}, h('h2', {}, m.solo ? 'By topic' : teamOnly ? 'Answered by the team, by topic' : 'Answered by any team, by topic'), topicTable([...by].map(([k, t])=>({ name: k, n: t.n, c: t.c, negs: t.g })))),
     m.online && playerTable(m),
     flagged.length > 0 && h('section', {}, h('h2', {}, `Flagged questions (${flagged.length})`), flagged.map(q=>h('div', { class:'result' }, h('div', { class:'actions' }, kindBadge(q), h('span', { class:'hint' }, topicLine(q))), h('p', { rich: q.question, style:'white-space:pre-wrap' }), h('p', { class:'ok', rich:'Answer: ' + q.answer }))))));
 };
@@ -377,7 +377,7 @@ function playerStats(m){
 }
 function playerTable(m){
   const rows = playerStats(m); if (!rows.length) return null;
-  return h('section', { class:'card' }, h('h2', {}, 'By player'), h('div', { class:'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Player'), !m.practice && h('th', {}, 'Team'), ...['Toss-ups right','Negs','Toss-ups wrong','Bonuses given right','Bonuses given wrong'].map(x=>h('th', { class:'r' }, x)))),
+  return h('section', {}, h('h2', {}, 'By player'), h('div', { class:'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Player'), !m.practice && h('th', {}, 'Team'), ...['Toss-ups right','Negs','Toss-ups wrong','Bonuses given right','Bonuses given wrong'].map(x=>h('th', { class:'r' }, x)))),
     h('tbody', {}, rows.map(r=>h('tr', {}, h('td', {}, r.name), !m.practice && h('td', {}, teamNameIn(m, r.team)), ...[r.tc, r.neg, r.tw, r.bc, r.bw].map(x=>h('td', { class:'r' }, x))))))));
 }
 function topicTable(rows){

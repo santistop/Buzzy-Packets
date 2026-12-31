@@ -112,7 +112,7 @@ async function connectionDialog(){
   const body = h('div', { role:'status' }, h('p', { class:'hint' }, 'Checking. This takes up to 10 seconds.'));
   dialog('Connection check', body, (close)=>btn('Close', close));
   const [direct, ...ms] = await Promise.all([checkDirect(), ...RELAYS.map(checkRelay)]), good = ms.filter(x=>x !== null).length;
-  const row = (ok, text)=>h('p', { class: ok ? 'ok' : 'err' }, (ok ? '✓ ' : '✗ ') + text);
+  const row = (ok, text)=>h('p', { class: ok ? 'ok' : 'err' }, icon(ok ? 'check' : 'cross'), ' ' + text);
   fill(body, row(direct, direct ? 'Direct connections look available' : 'Direct connections are blocked on this network'), RELAYS.map((u, i)=>row(ms[i] !== null, `${new URL(u).hostname}: ${ms[i] === null ? 'not reachable' : ms[i] + ' ms'}`)),
     h('p', { style:'margin-top:1rem' }, good ? 'You can play online from this network.' : direct ? 'You can probably play online, but there is no backup if a direct connection fails.' : 'Online play will not work on this network. Try another Wi-Fi or a phone hotspot.'));
 }

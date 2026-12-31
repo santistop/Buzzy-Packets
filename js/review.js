@@ -4,12 +4,12 @@ RENDER.review = function(p){
   if (p) R = { p, sel: null, kinds: new Set(['TOSS-UP','BONUS']), cats: null, onlyIssues: false, answers: false };
   const root = $('screen-review');
   const warnings = packetWarnings(R.p.questions);
-  R.list = h('div', { class:'pane', id:'qList' }); R.detail = h('div', { class:'pane detail' }); R.filters = h('div', { class:'chips' });
+  R.list = h('div', { class:'pane', id:'qList' }); R.detail = h('div', { class:'pane detail' }); R.filters = h('div', { class:'filters' });
   fill(root,
     h('div', { class:'split-top' },
       h('div', { class:'actions spread' },
         h('div', {}, h('h1', {}, packetName(R.p)), h('p', { class:'hint', id:'reviewCount' })),
-        h('div', { class:'actions' }, btn('Rename', renamePacket), btn('Subtopics', tagDialog), btn('Export JSON', ()=>download(slug(packetName(R.p)) + '.json', packetJson(R.p), 'application/json')), btn('Play', ()=>go('setup', { title: packetName(R.p), packets: [R.p] }), 'primary'))),
+        h('div', { class:'actions' }, menu('More for this packet', [['Rename packet', renamePacket], ['Label subtopics', tagDialog], ['Export as JSON', ()=>download(slug(packetName(R.p)) + '.json', packetJson(R.p), 'application/json')]]), btn('Play', ()=>go('setup', { title: packetName(R.p), packets: [R.p] }), 'primary'))),
       warnings.length > 0 && h('div', { class:'notice warn', style:'margin:0' }, h('p', { class:'hint' }, h('b', {}, 'Compare with the PDF: '), warnings.join('; ') + '.')),
       R.filters),
     h('div', { class:'split' }, R.list, R.detail));
@@ -21,13 +21,11 @@ function shownQuestions(){
 function drawFilters(){
   const cats = [...new Set(R.p.questions.map(q=>q.category))];
   const issues = R.p.questions.filter(q=>questionIssues(q).length).length;
-  const flip = (set, x)=>{ set.has(x) ? set.delete(x) : set.add(x); };
   const redo = ()=>{ drawFilters(); drawList(); };
-  fill(R.filters,
-    chip('Toss-ups', R.kinds.has('TOSS-UP'), ()=>{ flip(R.kinds,'TOSS-UP'); redo(); }), chip('Bonuses', R.kinds.has('BONUS'), ()=>{ flip(R.kinds,'BONUS'); redo(); }),
-    cats.length > 1 && cats.map(c=>chip(c, !R.cats || R.cats.has(c), ()=>{ R.cats = R.cats && R.cats.size === 1 && R.cats.has(c) ? null : new Set([c]); redo(); }, 'Show only this topic. Click again for all topics.')),
-    issues > 0 && chip(`To check (${issues})`, R.onlyIssues, ()=>{ R.onlyIssues = !R.onlyIssues; redo(); }),
-    chip('Show answers', R.answers, ()=>{ R.answers = !R.answers; drawFilters(); drawDetail(); }));
+  const kind = R.kinds.size === 2 ? '' : [...R.kinds][0], cat = R.cats && R.cats.size === 1 ? [...R.cats][0] : '';
+  const pickKind = select([['','Toss-ups and bonuses'],['TOSS-UP','Toss-ups'],['BONUS','Bonuses']], kind, (v)=>{ R.kinds = new Set(v ? [v] : ['TOSS-UP','BONUS']); redo(); }); pickKind.setAttribute('aria-label', 'Kind');
+  const pickCat = select([['','All topics'], ...cats.map(c=>[c, c])], cat, (v)=>{ R.cats = v ? new Set([v]) : null; redo(); }); pickCat.setAttribute('aria-label', 'Topic');
+  fill(R.filters, pickKind, cats.length > 1 && pickCat, (issues > 0 || R.onlyIssues) && check(`Only the ${issues} to check`, R.onlyIssues, (v)=>{ R.onlyIssues = v; redo(); }), check('Show answers', R.answers, (v)=>{ R.answers = v; drawDetail(); }));
 }
 function drawList(){
   const qs = shownQuestions();
@@ -65,15 +63,15 @@ function drawDetail(){
   const save = btn('Save changes', ()=>{
     Object.keys(f).forEach(k=>{ q[k] = f[k].value.trim(); });
     delete q.kindGuessed; delete q.numGuessed; delete q.guessed;
-    if (R.cats) R.cats.add(q.category);       // keep the edited question in view
-    R.kinds.add(q.kind);
+    if (R.cats && !R.cats.has(q.category)) R.cats = null;       // keep the edited question in view
+    if (!R.kinds.has(q.kind)) R.kinds = new Set(['TOSS-UP','BONUS']);
     savePacket(R.p); toast('Saved.'); drawFilters(); drawList();
   }, 'primary', { disabled: true });
   fill(R.detail,
     issues.length > 0 && h('div', { class:'notice warn', style:'margin:0 0 1rem' }, h('p', { class:'hint' }, issues.join('. ') + '.')),
-    h('div', { class:'grid2' }, field('Number', f.n), field('Kind', f.kind), field('Topic', f.category), field('Subtopic', f.subtopic), field('Type', f.type)),
+    prev,
+    h('div', { class:'grid2 metafields' }, field('Number', f.n), field('Kind', f.kind), field('Topic', f.category), field('Subtopic', f.subtopic), field('Type', f.type)),
     h('datalist', { id:'subList' }, subs.map(s=>h('option', { value: s }))),
-    h('label', {}, 'How it looks'), prev,
     field('Question', f.question, 'Use ^{ } for raised text and _{ } for lowered text, as in 10^{-8} or H_{2}O.'),
     R.answers ? field('Answer', f.answer) : h('div', { class:'field' }, btn('Show answer', ()=>{ R.answers = true; drawFilters(); drawDetail(); })),
     h('div', { class:'actions spread' }, h('div', { class:'actions' }, save, pageButton(R.p, q)),
@@ -85,7 +83,7 @@ function renamePacket(){
 }
 
 /* ---------- the question as printed ---------- */
-function pageButton(p, q){ return q.page ? btn('View original page', ()=>showPage(p, q), 'quiet') : null; }
+function pageButton(p, q){ return q.page ? btn('View original page', ()=>showPage(p, q), 'text') : null; }
 async function showPage(p, q){
   const body = h('div', {}, h('p', { class:'hint' }, 'Loading page ' + q.page + '…'));
   dialog(`${packetName(p)}, page ${q.page}`, body, (close)=>btn('Close', close), true);

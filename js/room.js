@@ -199,17 +199,18 @@ async function roomEntry(code){
   };
   const joinIt = ()=>{ const c = cleanCode(codeIn.value); if (c.length < 6){ toast('Enter the 6-character room code.'); codeIn.focus(); return; } begin(n=>ON.join(n, c, seat.value)); };
   codeIn.addEventListener('keydown', (e)=>{ if (e.key === 'Enter') joinIt(); });
-  const joinCard = h('section', { class:'card' }, h('h2', {}, 'Join a room'), h('div', { class:'grid2' }, field('Room code', codeIn), field('Join to', seat, 'You are placed on the smallest team and can switch in the lobby.')), btn('Join room', joinIt, code ? 'primary' : ''));
-  const makeCard = h('section', { class:'card' }, h('h2', {}, 'Start a room'), h('p', { class:'hint', style:'margin-bottom:.8rem' }, 'You are the moderator, and you can play too. Your browser runs the match, so keep this page open until it ends.'), btn('Create room', ()=>begin(n=>ON.host(n, newRoomCode())), code ? '' : 'primary'));
+  const joinCard = h('section', {}, h('h2', {}, 'Join a room'), field('Room code', codeIn), field('Join to', seat), btn('Join room', joinIt, code ? 'primary' : ''));
+  const makeCard = h('section', {}, h('h2', {}, 'Start a room'), h('p', { class:'hint', style:'margin-bottom:.8rem' }, 'You are the moderator, and you can play too. Your browser runs the match, so keep this page open until it ends.'), btn('Create room', ()=>begin(n=>ON.host(n, newRoomCode())), code ? '' : 'primary'));
   fill(root, h('div', { class:'page' }, h('h1', {}, 'Play online'), h('p', { class:'hint' }, 'Practice with your team or scrimmage another one. Everyone hears the same question at the same time on their own device.'),
     rec && rec.R && rec.R.teams && Date.now() - rec.at < DAY / 2 && h('div', { class:'notice' }, h('div', {}, h('b', {}, `Your room ${rec.code} was still open`), h('p', { class:'hint' }, 'Reopen it and everyone else reconnects by themselves.')),
       h('div', { class:'actions' }, btn('Discard', async ()=>{ await dbDel('misc','room'); roomEntry(code); }, 'quiet'), btn('Reopen room', async ()=>{ wakeVoice(); try { await peerLib(); } catch(e){ toast(e.message); return; } store.set('sbPid', rec.pid); ON = new Room(); ON.host(rec.name, rec.code, rec.R); go('room'); }, 'primary'))),
-    h('div', { style:'margin-top:1.4rem' }, field('Your name', name)), code ? [joinCard, makeCard] : [makeCard, joinCard], h('div', { style:'margin-top:1.2rem' }, btn('Check my connection', connectionDialog, 'quiet'))));
+    h('div', { style:'margin-top:1.6rem;max-width:420px' }, field('Your name', name)), h('div', { class:'two' }, code ? [joinCard, makeCard] : [makeCard, joinCard]), h('div', { style:'margin-top:1.2rem' }, btn('Check my connection', connectionDialog, 'text'))));
 }
 function newRoomCode(){ const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(n=>a[n % a.length]).join(''); }
 
 /* ---------- lobby ---------- */
-let pick = { packets: new Set(), count: 0 };
+let pick = { packets: new Set(), count: 0, more: false };
+document.addEventListener('menuclosed', ()=>{ if (ON && ON.s) ON.draw(); });
 function drawRoom(){
   const root = $('screen-room'), s = ON.s;
   root.classList.toggle('live', !!(s && s.m));
@@ -233,21 +234,21 @@ function linkNotice(){
   return null;
 }
 function drawLobby(root, s){
+  if (openMenu && root.contains(openMenu.button)) return;   // redrawn when the menu closes
   const host = s.you === s.host, focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : '', scroll = root.scrollTop;
   if (typing({ target: document.activeElement || document.body }) && root.contains(document.activeElement) && !['chatText'].includes(focus) && document.activeElement.tagName === 'INPUT'){ clearTimeout(ON.redraw); ON.redraw = setTimeout(()=>ON && ON.draw(), 1200); drawTeams($('seats'), s); return; }   // don't interrupt someone typing a team name
   const draft = $('chatText') ? $('chatText').value : '';
   const web = /^https?:$/.test(location.protocol), url = location.href.split('#')[0] + '#room=' + s.code;
   const cfg = (c)=>ON.act('config', { cfg: c }), scrim = s.mode === 'scrimmage';
   const invite = web ? `Join my Science Bowl room: ${url}` : `Open buzzyapp.html, choose Play online, and join room ${s.code}`;
-  fill(root, h('div', { class:'page' }, h('div', { class:'actions spread' }, h('div', {}, h('h1', {}, 'Room ', h('span', { class:'num', id:'roomCode' }, s.code)), h('p', { class:'hint' }, web ? 'Send teammates the invite link.' : 'Send teammates the buzzyapp.html file and this code. They open the file, choose Play online, and enter the code.')),
-      h('div', { class:'actions' }, btn(web ? 'Copy invite link' : 'Copy invite', async ()=>{ try { await navigator.clipboard.writeText(invite); toast('Copied.'); } catch(e){ dialog('Invite', h('p', { style:'overflow-wrap:anywhere' }, invite), (c)=>btn('Close', c)); } }), btn(host ? 'Close room' : 'Leave', ()=> host ? confirmBox('Close this room?', 'Everyone will be disconnected.', 'Close room', ()=>ON.leave()) : ON.leave(), 'quiet'))),
+  fill(root, h('div', { class:'page' }, h('div', { class:'actions spread' }, h('div', {}, h('h1', {}, 'Room ', h('span', { class:'roomcode', id:'roomCode' }, s.code)), h('p', { class:'hint' }, web ? 'Send teammates the invite link.' : 'Send teammates the buzzyapp.html file and this code. They open the file, choose Play online, and enter the code.')),
+      h('div', { class:'actions' }, btn(web ? 'Copy invite link' : 'Copy invite', async ()=>{ try { await navigator.clipboard.writeText(invite); toast('Copied.'); } catch(e){ dialog('Invite', h('p', { style:'overflow-wrap:anywhere' }, invite), (c)=>btn('Close', c)); } }, 'primary'), btn(host ? 'Close room' : 'Leave', ()=> host ? confirmBox('Close this room?', 'Everyone will be disconnected.', 'Close room', ()=>ON.leave()) : ON.leave(), 'quiet'))),
     linkNotice(),
-    h('section', { class:'card' }, h('h2', {}, scrim ? 'Scrimmage' : 'Team practice'),
+    h('section', { class:'card wide' }, h('h2', {}, scrim ? 'Scrimmage' : 'Team practice'),
       h('p', { class:'hint', style:'margin-bottom:.9rem' }, scrim ? 'Up to five players per team, with four playing at a time. A neg gives every other team 4 points. ' + (s.cfg.bossup ? 'Bonuses are bossups: any team can buzz.' : 'Only the team that wins a toss-up gets its bonus.') : 'Everyone is on one team and buzzes for themselves. ' + (s.cfg.bossup ? 'Bonuses are bossups: anyone can buzz.' : 'Bonuses are answered together through the captain.') + (host ? ' Add a team to make it a scrimmage.' : '')),
       h('div', { id:'seats' })),
-    host ? hostSetup(s, cfg, scrim) : h('section', { class:'card' }, h('p', { class:'hint' }, 'Waiting for the host to start. ', h('b', {}, s.cfg.answers === 'typed' ? 'Answers are typed.' : 'Answers are spoken, so be on a call together.'))),
-    h('section', { class:'card' }, h('h2', {}, 'Chat'), h('div', { id:'chatLog', class:'chatlog' }), chatForm(s, draft)),
-    h('div', { style:'margin-top:1rem' }, btn('Test my sound', ()=>{ wakeVoice(); say('Toss-up, Chemistry, Short Answer. Can you hear this?', { rate: s.cfg.rate, onDone: (ok)=>{ if (!ok) toast('No voice played. You will see the words instead.'); } }); }, 'quiet'))));
+    host ? hostSetup(s, cfg, scrim) : h('section', {}, h('p', { class:'hint' }, 'Waiting for the host to start. ', h('b', {}, s.cfg.answers === 'typed' ? 'Answers are typed.' : 'Answers are spoken, so be on a call together.'))),
+    h('section', { class:'card' }, h('h2', {}, 'Chat'), h('div', { id:'chatLog', class:'chatlog' }), chatForm(s, draft), h('div', { style:'margin-top:.8rem' }, btn('Test my sound', ()=>{ wakeVoice(); say('Toss-up, Chemistry, Short Answer. Can you hear this?', { rate: s.cfg.rate, onDone: (ok)=>{ if (!ok) toast('No voice played. You will see the words instead.'); } }); }, 'text')))));
   drawTeams($('seats'), s); ON.drawChat(); root.scrollTop = scroll;
   if (focus && $(focus)) $(focus).focus();
 }
@@ -255,29 +256,35 @@ function drawLobby(root, s){
 const teamColor = (s, id)=>{ const i = s.teams.findIndex(t=>t.id === id); return i < 0 ? '' : 'tc' + i % 8; };
 function drawTeams(box, s){
   if (!box) return;
+  if (openMenu && box.contains(openMenu.button)) return;
   const a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return;   // don't interrupt a rename
   const host = s.you === s.host, scrim = s.mode === 'scrimmage', me = s.players.find(p=>p.pid === s.you) || {}, live = !!s.m;
   const isTeam = (id)=>s.teams.some(t=>t.id === id), short = (n)=>n.length > 18 ? n.slice(0, 17) + '…' : n;
   const person = (p)=>{
     const t = p.seat, mine = p.pid === s.you, cap = s.captains[t] === s.you, on = isTeam(t);
-    const places = [...s.teams.map(x=>[x.id, short(x.name)]), ...(p.pid === s.host ? [['mod','Moderate only']] : []), ['watch','Watching']];
-    const move = h('select', { class:'mini', 'aria-label': 'Move ' + p.name, onchange: (e)=>{ const v = e.target.value; e.target.blur(); ON.act('seat', { pid: p.pid, seat: v }); } }, places.map(([v, l])=>h('option', { value: v }, l))); move.value = t;
-    return h('li', {}, h('span', {}, p.name, mine ? h('span', { class:'muted' }, ' (you)') : '', p.pid === s.host && h('span', { class:'badge host' }, 'Host'), s.captains[t] === p.pid && h('span', { class:'badge toss' }, 'Captain'), p.bench && h('span', { class:'badge bonus' }, 'Bench'), !p.online && h('span', { class:'badge warn' }, 'Offline')),
-      h('span', { class:'actions' }, (host || (mine && !live)) && move, on && !p.bench && s.captains[t] !== p.pid && (host || (cap && !live)) && btn('Make captain', ()=>ON.act('captain', { pid: p.pid }), 'mini'),
-        on && scrim && (host || (!live && (cap || mine))) && btn(p.bench ? 'Put in' : 'Bench', ()=>ON.act('bench', { pid: p.pid }), 'mini')));
+    const sit = (seat)=>()=>ON.act('seat', { pid: p.pid, seat });
+    const items = [
+      ...(host || (mine && !live) ? s.teams.filter(x=>x.id !== t).map(x=>['Move to ' + short(x.name), sit(x.id)]) : []),
+      on && !p.bench && s.captains[t] !== p.pid && (host || (cap && !live)) && ['Make captain', ()=>ON.act('captain', { pid: p.pid })],
+      on && scrim && (host || (!live && (cap || mine))) && [p.bench ? 'Put in' : 'Bench', ()=>ON.act('bench', { pid: p.pid })],
+      host && p.pid === s.host && t !== 'mod' && ['Moderate only', sit('mod')],
+      (host || (mine && !live)) && t !== 'watch' && ['Watch', sit('watch')]
+    ].filter(Boolean);
+    const notes = [mine && 'you', p.pid === s.host && 'host', t === 'mod' && 'moderating', p.bench && 'bench', !p.online && 'offline'].filter(Boolean).join(', ');
+    return h('li', {}, h('span', { class:'who' }, p.name, s.captains[t] === p.pid && icon('star', 'Captain'), notes && h('small', {}, notes)), items.length > 0 && menu('Options for ' + p.name, items));
   };
   const people = (ps)=>h('ul', {}, ps.map(person), !ps.length && h('li', { class:'muted' }, 'Nobody yet'));
   const team = (t)=>{
     const ps = s.players.filter(p=>p.seat === t.id);
     const name = host ? h('input', { type:'text', class:'teamname', value: t.name, maxlength: 30, 'aria-label': 'Name of ' + t.name, onchange: (e)=>{ const v = e.target.value; e.target.blur(); ON.act('renameTeam', { id: t.id, name: v }); }, onkeydown: (e)=>{ if (e.key === 'Enter') e.target.blur(); } }) : h('h3', {}, t.name);
-    return h('div', { class:'seatcol ' + teamColor(s, t.id) }, h('div', { class:'teamhead' }, name, host && s.teams.length > 1 && btn('Delete', ()=>{
+    return h('div', { class:'seatcol ' + teamColor(s, t.id) }, h('div', { class:'teamhead' }, h('span', { class:'lampdot' }), name, host && s.teams.length > 1 && btn(icon('cross'), ()=>{
       const go = ()=>ON.act('deleteTeam', { id: t.id }), pts = live && (s.m.teams.find(x=>x.id === t.id) || {}).score;
-      if (!ps.length && !pts) go(); else confirmBox(`Delete ${t.name}?`, s.teams.length === 2 ? 'Its players join the remaining team, and the room becomes a team practice.' : 'Its players move to Watching. You can put them on another team.', 'Delete team', go); }, 'mini', { 'aria-label': 'Delete ' + t.name })),
+      if (!ps.length && !pts) go(); else confirmBox(`Delete ${t.name}?`, s.teams.length === 2 ? 'Its players join the remaining team, and the room becomes a team practice.' : 'Its players move to Watching. You can put them on another team.', 'Delete team', go); }, 'icon', { 'aria-label': 'Delete ' + t.name, title: 'Delete ' + t.name })),
       people(ps), !live && me.seat !== t.id && btn('Sit here', ()=>ON.act('seat', { seat: t.id }), 'mini'));
   };
   const rest = s.players.filter(p=>!isTeam(p.seat));
-  fill(box, h('div', { class:'seatgrid' }, s.teams.map(team), rest.length > 0 && h('div', { class:'seatcol' }, h('div', { class:'teamhead' }, h('h3', {}, 'Not playing')), h('ul', {}, rest.map(p=>{ const li = person(p); if (p.seat === 'mod') li.firstChild.append(h('span', { class:'badge toss' }, 'Moderating')); return li; })))),
-    host && h('div', { class:'actions', style:'margin-top:1rem' }, btn('Add team', ()=>ON.act('addTeam'), '', { disabled: s.teams.length >= MAX_TEAMS }), !live && h('p', { class:'hint' }, me.seat === 'mod' ? 'You are moderating without playing, so you see each answer as it is read.' : 'You are the moderator and playing, so answers stay hidden from you too. Choose "Moderate only" to see them.')));
+  fill(box, h('div', { class:'seatgrid' }, s.teams.map(team), rest.length > 0 && h('div', { class:'seatcol' }, h('div', { class:'teamhead' }, h('h3', {}, 'Not playing')), h('ul', {}, rest.map(person)))),
+    host && h('div', { class:'actions', style:'margin-top:1rem' }, btn([icon('plus'), 'Add team'], ()=>ON.act('addTeam'), '', { disabled: s.teams.length >= MAX_TEAMS }), !live && h('p', { class:'hint' }, me.seat === 'mod' ? 'You are moderating without playing, so you see each answer as it is read.' : 'You are the moderator and playing, so answers stay hidden from you too. To see them, open the menu by your name and choose Moderate only.')));
 }
 function teamsDialog(){ const body = h('div', { id:'teamsDialog' }); dialog('Teams', body, (close)=>btn('Done', close, 'primary'), true); drawTeams(body, ON.s); }
 function hostSetup(s, cfg, scrim){
@@ -291,12 +298,16 @@ function hostSetup(s, cfg, scrim){
   return h('section', { class:'card' }, h('h2', {}, 'Match setup'),
     S.packets.length ? h('div', { class:'field' }, h('div', { class:'chips', role:'group', 'aria-label':'Packets' }, S.packets.map(p=>chip(packetName(p), pick.packets.has(p.id), ()=>{ pick.packets.has(p.id) ? pick.packets.delete(p.id) : pick.packets.add(p.id); redraw(); })))) : h('p', { class:'hint err', style:'margin-bottom:.8rem' }, 'Add a packet on the Packets screen first.'),
     seen > 0 && h('p', { class:'hint', style:'margin-bottom:.8rem' }, `You have already answered ${plural(seen, 'question')} here, which gives you an edge. An unplayed packet is fairer.`),
-    h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim && !boss ? [] : [['bonus', boss ? 'Bossups only' : 'Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })), field('How many sets (0 for all)', numberInput(pick.count, 0, 999, (v)=>{ pick.count = v; setTimeout(redraw); })),
-      field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), s.cfg.format, (v)=>cfg({ format: v }))),
-      field('Answers', select([['typed','Typed, checked automatically'],['spoken','Spoken on a call, judged by a person']], s.cfg.answers, (v)=>cfg({ answers: v })), s.cfg.answers === 'typed' ? scrim ? 'You can overrule the result once the answer is shown.' : 'Anyone can overrule the result once the answer is shown.' : scrim ? 'You judge each answer, so choose "Moderate only" for yourself above.' : 'Say it out loud, then mark yourself.'),
-      s.cfg.answers === 'typed' && field('Seconds to type after a buzz', numberInput(s.cfg.typeSecs, 3, 60, (v)=>cfg({ typeSecs: v }))), field('Reading speed for everyone', numberInput(s.cfg.rate, 0.5, 2, (v)=>cfg({ rate: v }), 0.05))),
-    check('Shuffle the order', prefs.shuffle, (v)=>savePrefs({ shuffle: v })),
-    !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })), check('Bossups: open every bonus to all teams, and anyone can buzz', boss, (v)=>cfg({ bossup: v })), (!scrim || boss) && check('Read the bonus even when the toss-up is missed', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v })),
+    h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim && !boss ? [] : [['bonus', boss ? 'Bossups only' : 'Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })),
+      field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), s.cfg.format, (v)=>cfg({ format: v })))),
+    check('Bossups: open every bonus to all teams, and anyone can buzz', boss, (v)=>cfg({ bossup: v })),
+    h('details', { class:'more', open: pick.more || null, ontoggle: (e)=>{ pick.more = e.target.open; } }, h('summary', {}, 'More options'),
+      h('div', { class:'grid2' }, field('Answers', select([['typed','Typed, checked automatically'],['spoken','Spoken on a call, judged by a person']], s.cfg.answers, (v)=>cfg({ answers: v })), s.cfg.answers === 'typed' ? (scrim ? 'You can overrule the result once the answer is shown.' : 'Anyone can overrule the result once the answer is shown.') : scrim ? 'You judge each answer, so choose Moderate only in the menu by your name.' : 'Say it out loud, then mark yourself.'),
+        s.cfg.answers === 'typed' && field('Seconds to type after a buzz', numberInput(s.cfg.typeSecs, 3, 60, (v)=>cfg({ typeSecs: v }))),
+        field('How many sets (0 for all)', numberInput(pick.count, 0, 999, (v)=>{ pick.count = v; setTimeout(redraw); })), field('Reading speed for everyone', numberInput(s.cfg.rate, 0.5, 2, (v)=>cfg({ rate: v }), 0.05))),
+      check('Shuffle the order', prefs.shuffle, (v)=>savePrefs({ shuffle: v })),
+      !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })),
+      (!scrim || boss) && check('Read the bonus even when the toss-up is missed', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v }))),
     h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint', style:'flex:1;min-width:200px' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(chosen.map(packetName).join(', '), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
 }
 function chatForm(s, draft){
@@ -312,7 +323,7 @@ function drawLive(root, s){
   if (!$('liveText')){
     fill(root, h('div', { class:'livebody' },
       h('aside', { class:'livescores', id:'liveScores', 'aria-label':'Scores' }),
-      h('div', { class:'livemain' },
+      h('div', { class:'livemain', id:'liveMain' },
         h('div', { class:'livetop' }, h('div', { class:'num muted', id:'liveAt' }), h('div', { class:'clock', id:'liveClock' }), h('div', { class:'livetimer' }, h('div', { class:'timer-bar' }, h('div', { class:'timer-fill', id:'liveBar' })), h('div', { class:'timer-num', id:'liveTimer', role:'timer' }))),
         h('div', { class:'stage-meta', id:'liveMeta' }),
         h('div', { class:'stage' }, h('div', { id:'liveNotice' }), h('div', { class:'qtext', id:'liveText' }), h('div', { class:'buzz-flag', id:'liveFlag', hidden: true }), h('div', { id:'liveResult', class:'liveresult' })), h('div', { class:'controls', id:'liveControls' })),
@@ -322,20 +333,22 @@ function drawLive(root, s){
   const prac = s.mode === 'practice', key = m.qk + m.phase, me = s.players.find(p=>p.pid === s.you) || {}, host = s.you === s.host, nameOf = (id)=>(s.teams.find(t=>t.id === id) || {}).name || '';
   fill($('liveNotice'), linkNotice());
   $('liveAt').textContent = `${m.at} of ${m.of}`; $('liveClock').hidden = !m.clock;
-  const endBtn = host ? btn('End match', ()=>confirmBox('End this match for everyone?', 'Everyone gets the results so far.', 'End match', ()=>ON.act('end')), 'quiet') : btn('Leave', ()=>confirmBox('Leave this match?', 'You can come back with the same room code.', 'Leave', ()=>ON.leave()), 'quiet');
-  fill($('liveMeta'), m.q && (m.bossup ? h('span', { class:'badge bonus' }, 'Bossup') : kindBadge(m.q)), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(' · ') + (m.bossup ? ', open to everyone' : m.stage === 'bonus' && !prac ? ` for ${nameOf(m.bonusTeam)}` : '')), host && btn('Teams', teamsDialog), endBtn);
-  const flag = $('liveFlag'); flag.hidden = !m.buzz; if (m.buzz){ flag.className = 'buzz-flag team ' + teamColor(s, m.buzz.team); flag.textContent = m.phase === 'judging' ? `${m.buzz.player} answered${m.buzz.typed ? `: ${m.buzz.typed}` : ''}` : `${m.buzz.player}${prac ? '' : ', ' + nameOf(m.buzz.team)} buzzed`; }
+  const endBtn = host ? btn('End match', ()=>confirmBox('End this match for everyone?', 'Everyone gets the results so far.', 'End match', ()=>ON.act('end')), 'mini quiet') : btn('Leave', ()=>confirmBox('Leave this match?', 'You can come back with the same room code.', 'Leave', ()=>ON.leave()), 'mini quiet');
+  fill($('liveMeta'), m.q && (m.bossup ? h('span', { class:'badge bonus' }, 'Bossup') : kindBadge(m.q)), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(', ') + (m.bossup ? ', open to everyone' : m.stage === 'bonus' && !prac ? ` for ${nameOf(m.bonusTeam)}` : '')), h('span', { class:'push' }), host && btn('Teams', teamsDialog, 'mini quiet'), endBtn);
+  const flag = $('liveFlag'); flag.hidden = !m.buzz; if (m.buzz){  flag.textContent = m.phase === 'judging' ? `${m.buzz.player} answered${m.buzz.typed ? `: ${m.buzz.typed}` : ''}` : `${m.buzz.player}${prac ? '' : ', ' + nameOf(m.buzz.team)}`; }
+  $('liveMain').className = 'livemain' + (m.buzz ? ' flood ' + teamColor(s, m.buzz.team) : '');   // the lamp
   if (m.q && m.q.question && (m.phase === 'revealed' || (me.seat === 'mod' && m.phase === 'live'))) $('liveText').innerHTML = richHtml(m.q.question);
   if (m.phase === 'break' || s.m.paused) $('liveText').textContent = '';
   const res = $('liveResult');
   if (m.phase === 'break') fill(res, h('h1', {}, 'Halftime'));
   else fill(res, m.q && m.q.answer && h('div', { class:'answer-box' }, h('b', {}, 'Answer: '), h('span', { rich: m.q.answer })),
-    m.phase === 'revealed' && (m.attempts.length ? m.attempts.map((a, i)=>h('div', { class:'attempt' }, h('span', { class: a.outcome === 'correct' ? 'ok' : 'err' }, `${a.player}${a.typed ? `: "${a.typed}"` : ''} ${ { correct:'✓ correct', neg:'✗ neg', wrong:'✗ wrong' }[a.outcome]}`), a.canRule && btn(a.outcome === 'correct' ? 'Change to wrong' : 'Count it', ()=>ON.act('rule', { i, ok: a.outcome !== 'correct' }), 'mini'))) : h('p', { class:'hint' }, 'Nobody answered.')));
+    m.phase === 'revealed' && (m.attempts.length ? m.attempts.map((a, i)=>h('div', { class:'attempt' }, h('span', { class: a.outcome === 'correct' ? 'ok' : 'err' }, icon(a.outcome === 'correct' ? 'check' : 'cross'), ` ${a.player}${a.typed ? `: "${a.typed}"` : ''}, ${ { correct:'correct', neg:'neg', wrong:'wrong' }[a.outcome]}`), a.canRule && btn(a.outcome === 'correct' ? 'Change to wrong' : 'Count it', ()=>ON.act('rule', { i, ok: a.outcome !== 'correct' }), 'mini'))) : h('p', { class:'hint' }, 'Nobody answered.')));
   // Controls are rebuilt only when the situation changes, so typing is never interrupted.
   const need = [key, m.canBuzz, m.canAnswer, m.canJudge, m.ready.join(), ON.link, s.cfg.answers, me.seat, me.bench, s.players.length, prac].join('|');
   if (need !== ON.lastKey){ ON.lastKey = need; liveControls(s, m, me, host, prac, nameOf); }
-  const pill = (p)=>h('span', { class:'pill' + (p.online ? '' : ' off') + (m.buzz && m.buzz.pid === p.pid ? ' hot' : '') }, p.name, s.captains[p.seat] === p.pid ? ' ★' : '', p.bench ? ' (bench)' : !p.online ? ' (offline)' : m.out.includes(p.pid) ? ' (out)' : m.phase === 'revealed' && m.ready.includes(p.pid) ? ' ✓' : '');
-  fill($('liveScores'), m.teams.map(t=>h('div', { class:`scorecard ${teamColor(s, t.id)}${m.buzz && m.buzz.team === t.id ? ' buzzed' : ''}` }, h('div', { class:'tname' }, t.name), h('div', { class:'tscore' }, t.score), h('div', { class:'livepeople' }, s.players.filter(p=>p.seat === t.id).map(pill)))));
+  const pill = (p)=>{ const lost = m.out.includes(p.pid), ready = m.phase === 'revealed' && m.ready.includes(p.pid), note = p.bench ? 'bench' : !p.online ? 'offline' : lost ? 'out' : '';
+    return h('div', { class:'pill' + (p.online ? '' : ' off') + (lost ? ' lost' : '') + (m.buzz && m.buzz.pid === p.pid ? ' hot' : '') }, h('span', { class:'bulb' }), h('span', { class:'pname' }, p.name), s.captains[p.seat] === p.pid && icon('star', 'Captain'), ready && icon('check', 'Ready'), note && h('small', { class:'muted' }, note)); };
+  fill($('liveScores'), m.teams.map(t=>h('div', { class:`scorecard ${teamColor(s, t.id)}` }, h('div', { class:'tname' }, t.name), h('div', { class:'tscore' }, t.score), h('div', { class:'livepeople' }, s.players.filter(p=>p.seat === t.id).map(pill)))));
   ON.drawTimers();
 }
 function liveControls(s, m, me, host, prac, nameOf){
@@ -351,9 +364,9 @@ function liveControls(s, m, me, host, prac, nameOf){
   else if (m.phase === 'revealed'){
     const r = m.ready.includes(s.you), who = s.players.filter(p=>p.online && !p.bench && p.pid !== s.host && s.teams.some(t=>t.id === p.seat));
     kids = host ? [h('button', { type:'button', class:'primary', onclick: ()=>ON.act('next') }, 'Next question', kbd('Space')), who.length > 0 && h('p', { class:'hint inline' }, `${who.filter(p=>m.ready.includes(p.pid)).length} of ${who.length} ready`)]
-      : [plays && h('button', { type:'button', class:'primary', disabled: r, onclick: ()=>ON.act('ready') }, r ? 'Ready ✓' : 'Ready', !r && kbd('Space')), h('p', { class:'hint inline' }, 'The host moves on when they choose.')];
+      : [plays && h('button', { type:'button', class:'primary', disabled: r, onclick: ()=>ON.act('ready') }, r ? 'Waiting for the host' : 'Ready', !r && kbd('Space')), null];
   }
-  else if (m.open && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn team ' + teamColor(s, me.seat), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'BUZZ' : 'Locked out', kbd('Space'))];
+  else if (m.open && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn ' + teamColor(s, me.seat), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'Buzz' : 'Locked out', m.canBuzz && kbd('Space'))];
   else kids = [h('p', { class:'hint' }, m.phase === 'answering' ? `${m.buzz.player} is answering` : m.phase === 'judging' ? 'Waiting for a ruling' : m.open ? 'Listening' : m.stage === 'bonus' && plays && (prac || m.bonusTeam === me.seat) ? 'Talk it over. Your captain gives the answer.' : m.stage === 'bonus' ? `${nameOf(m.bonusTeam)} is working on the bonus` : 'Listening')];
   if (host && ['reading','live'].includes(m.phase)) kids.push(btn('Show answer', ()=>ON.act('show'), 'quiet', { title:'End this question and show its answer' }));
   if (host && ['reading','live','answering','judging'].includes(m.phase)) kids.push(btn('Skip question', ()=>ON.act('skip'), 'quiet', { title:'Throw this question out. It will not count.' }));

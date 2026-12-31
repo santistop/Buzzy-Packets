@@ -1,26 +1,4 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
-<head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Buzzer</title>
-<link rel="stylesheet" href="css/fonts.css?v=12"><link rel="stylesheet" href="css/app.css?v=12">
-<style>
-body{padding:1.2rem;gap:1rem;overflow:auto;touch-action:manipulation}
-#big{flex:1;min-height:240px;border-radius:24px;font-size:2.4rem;font-weight:700;border-width:3px;user-select:none;-webkit-user-select:none}
-#big.A{background:var(--team-a-dim);border-color:var(--team-a);color:var(--team-a-ink)} #big.B{background:var(--team-b-dim);border-color:var(--team-b);color:var(--team-b-ink)}
-#big.won{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);opacity:1}
-</style>
-</head>
-<body>
-<form id="join" class="card"><h1>Join as a buzzer</h1>
-  <div class="field"><label for="code">Room code</label><input type="text" id="code" autocomplete="off" autocapitalize="characters" maxlength="6" required></div>
-  <div class="field"><label for="name">Your name</label><input type="text" id="name" maxlength="24" required></div>
-  <div class="field"><label for="team">Team</label><select id="team"><option value="A">First team</option><option value="B">Second team</option></select></div>
-  <button class="primary" type="submit">Join</button> <p class="hint" id="msg" role="status" style="margin-top:.8rem"></p>
-</form>
-<div id="top" hidden><b id="who"></b><p class="hint" id="info" role="status"></p></div>
-<button id="big" type="button" hidden disabled>Wait</button>
-<script src="vendor/peerjs.min.js?v=12"></script>
-<script src="js/buzz-client.js?v=12"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Buzzy has moved</title>
+<script>location.replace('../buzz.html' + location.hash)</script></head>
+<body><p>Buzzy has moved to <a href="../buzz.html">buzzy.live</a>.</p></body></html>
