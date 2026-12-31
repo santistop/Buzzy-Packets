@@ -32,7 +32,7 @@ function onPhone(conn, msg){
     drawBuzzerCard(); drawBuzzers();
   } else if (msg.type === 'buzz'){
     const p = B.phones.get(conn.connectionId);
-    if (p && currentScreen === 'match' && M && M.stage === 'toss') buzz(p.team, p.name);
+    if (p && currentScreen === 'match' && M && isOpen()) buzz(p.team, p.name);
   }
 }
 function closeBuzzers(){ if (B && B.peer) B.peer.destroy(); B = null; drawBuzzerCard(); }
@@ -42,7 +42,7 @@ function drawBuzzers(){
   const live = M && currentScreen === 'match';
   B.phones.forEach(p=>{
     try { p.conn.send({ type:'state', team: p.team, teams: { A: live ? M.labelA : prefs.teamAName, B: live ? M.labelB : prefs.teamBName },
-      on: !!live && M.stage === 'toss' && canBuzz(p.team), stage: live ? M.stage : '', phase: live ? M.phase : 'waiting',
+      on: !!live && isOpen() && canBuzz(p.team), stage: live ? (isOpen() ? 'toss' : M.stage) : '', phase: live ? M.phase : 'waiting',
       by: live && M.phase === 'buzzed' && M.pending ? { team: M.pending.team, name: M.pending.player || label(M.pending.team), me: M.pending.player === p.name && M.pending.team === p.team } : null,
       score: live ? { A: M.scoreA, B: M.scoreB } : null }); } catch(e){}
   });

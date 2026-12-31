@@ -1,7 +1,7 @@
 /* The referee for online play. It runs in the host's browser, knows nothing
    about screens or networking, and sends each player only what they may see:
    question text as it is read, and answers only once a question is finished. */
-const ROOM_PROTOCOL = 2;
+const ROOM_PROTOCOL = 3;
 const MAX_TEAMS = 8;
 
 // A question as spoken pieces: { text, spoken, map, gap }.
@@ -25,7 +25,7 @@ class Referee {
   constructor({ code, hostId, send, onSave }){
     this.send = send; this.onSave = onSave || (()=>{}); this.timers = {}; this.ends = {};
     this.R = { code, hostId, teams: [{ id:'A', name:'Team 1' }], made: 1, players: {}, captains: {},
-      cfg: { answers:'typed', typeSecs: 10, rate: 1, keepGoing: true, everyBonus: true, format:'practice', toss: 5, bonus: 20, tossPts: 4, bonusPts: 10, negPts: 4 }, phase:'lobby', m: null };
+      cfg: { answers:'typed', typeSecs: 10, rate: 1, keepGoing: true, everyBonus: true, bossup: false, format:'practice', toss: 5, bonus: 20, tossPts: 4, bonusPts: 10, negPts: 4 }, phase:'lobby', m: null };
     this.waiting = null; this.pool = null; this.snaps = [];
   }
   /* ---------- timers ---------- */
@@ -101,7 +101,7 @@ class Referee {
     this.fixCaptains();
     if (this.waiting){ this.waiting.need.delete(pid); this.checkSegment(); }
     const m = this.R.m;
-    if (m && (m.phase === 'answering' || m.phase === 'judging') && m.buzz && m.buzz.pid === pid){ if (m.stage === 'toss') this.judge(false); else this.reveal(); }
+    if (m && (m.phase === 'answering' || m.phase === 'judging') && m.buzz && m.buzz.pid === pid){ if (this.open) this.judge(false); else this.reveal(); }
     this.update();
   }
   free(){ const m = this.R.m; return !m || m.phase === 'break' || m.phase === 'ended'; }   // seats may change
@@ -165,11 +165,13 @@ class Referee {
     const c = timed ? { ...R.cfg, toss: 5, bonus: R.cfg.format === 'visual' ? 30 : 20, tossPts: 4, bonusPts: 10, negPts: 4 } : R.cfg;
     R.m = { id: 'on' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), online: true, solo: false, title, startedAt: Date.now(), qs,
       sets: sets.map(s=>({ t: s.tossup ? s.tossup.uid : null, b: s.bonuses.map(q=>q.uid) })), teams: R.teams.map(t=>({ id: t.id, name: t.name, score: 0 })), skipped: [],
-      rules: { toss: c.toss, bonus: c.bonus, tossPts: c.tossPts, bonusPts: c.bonusPts, negPts: c.negPts, official: true },
+      rules: { toss: c.toss, bonus: c.bonus, tossPts: c.tossPts, bonusPts: c.bonusPts, negPts: c.negPts, official: true, bossup: c.bossup },
       clock: timed ? { half: 1, left: timed * 60, length: timed * 60, rest: 120, over: false } : null,
       setIdx: 0, bonusIdx: 0, stage:'', phase:'', qk: 0, gift: 0, bonusTeam: null, buzz: null, ready: [], log: [] };
     R.phase = 'match'; this.runClock(); this.enterSet(); return '';
   }
+  // Questions anyone may buzz on: toss-ups, and bonuses when they are played as bossups.
+  get open(){ const m = this.R.m; return !!m && (m.stage === 'toss' || !!m.rules.bossup); }
   cur(){ const m = this.R.m, s = m.sets[m.setIdx]; return s ? m.qs[m.stage === 'bonus' ? s.b[m.bonusIdx] : s.t] : null; }
   entry(){ const l = this.R.m.log; return l[l.length - 1]; }
   runClock(){
@@ -185,7 +187,7 @@ class Referee {
   enterSet(){
     const m = this.R.m;
     if (m.setIdx >= m.sets.length){ this.finish(); return; }
-    m.stage = m.sets[m.setIdx].t ? 'toss' : 'bonus'; m.bonusIdx = 0; m.bonusTeam = m.stage === 'bonus' ? this.R.teams[0].id : null;
+    m.stage = m.sets[m.setIdx].t ? 'toss' : 'bonus'; m.bonusIdx = 0; m.bonusTeam = m.stage === 'bonus' && !m.rules.bossup ? this.R.teams[0].id : null;
     this.load();
   }
   load(){
@@ -195,7 +197,7 @@ class Referee {
   }
   advance(){
     const m = this.R.m, set = m.sets[m.setIdx];
-    if (m.stage === 'toss' && set.b.length && (m.bonusTeam || (this.practice && this.R.cfg.everyBonus))){ m.stage = 'bonus'; m.bonusIdx = 0; m.bonusTeam = m.bonusTeam || this.R.teams[0].id; this.load(); return; }
+    if (m.stage === 'toss' && set.b.length && (m.bonusTeam || ((this.practice || m.rules.bossup) && this.R.cfg.everyBonus))){ m.stage = 'bonus'; m.bonusIdx = 0; m.bonusTeam = m.rules.bossup ? null : m.bonusTeam || this.R.teams[0].id; this.load(); return; }
     if (m.stage === 'bonus' && m.bonusIdx + 1 < set.b.length){ m.bonusIdx++; this.load(); return; }
     this.nextSet();
   }
@@ -228,7 +230,7 @@ class Referee {
     const m = this.R.m, q = this.cur();
     this.cancelPlay();
     Object.assign(m, { phase:'reading', qk: m.qk + 1, buzz: null, ready: [] });
-    const intro = [q.kind === 'BONUS' ? `Bonus${this.practice ? '' : ' for ' + this.teamName(m.bonusTeam)}` : 'Toss-up', q.category, q.type].filter(Boolean).join(', ');
+    const intro = [q.kind === 'BONUS' ? m.rules.bossup ? 'Boss up' : `Bonus${this.practice ? '' : ' for ' + this.teamName(m.bonusTeam)}` : 'Toss-up', q.category, q.type].filter(Boolean).join(', ');
     this.segs = [{ text:'', spoken: intro, map: [], gap: 0 }, ...liveSegments(q.question)]; this.segAt = -1;
     this.update(); this.nextSegment();
   }
@@ -249,14 +251,14 @@ class Referee {
     if (!w.need.size){ this.waiting = null; this.cancel('cap'); this.nextSegment(); }
     else if (!w.late && w.need.size <= total / 2){ w.late = true; this.later('cap', 2500, ()=>{ this.waiting = null; this.nextSegment(); }); }   // don't let one slow device hold everyone
   }
-  goLive(secs){
-    const m = this.R.m; m.phase = 'live'; m.total = secs;
+  goLive(secs, total){
+    const m = this.R.m; m.phase = 'live'; m.total = total || secs;
     this.later('answer', secs * 1000, ()=>this.timeUp()); this.update();
   }
   timeUp(){
     const m = this.R.m;
     // On a typed bonus, take whatever the captain has typed when time runs out.
-    if (m.stage === 'bonus' && this.R.cfg.answers === 'typed'){ this.flush(()=>this.reveal()); return; }
+    if (!this.open && this.R.cfg.answers === 'typed'){ this.flush(()=>this.reveal()); return; }
     this.reveal();
   }
   flush(done){ const m = this.R.m; this.list().filter(p=>this.mayAnswer(p)).forEach(p=>this.send(p.pid, { t:'flush', qk: m.qk })); this.later('flush', 900, done); }
@@ -264,7 +266,7 @@ class Referee {
   /* ---------- buzzing ---------- */
   canBuzz(p){
     const m = this.R.m;
-    return !!m && m.stage === 'toss' && ['reading','live'].includes(m.phase) && this.playing(p) && !this.out(p);
+    return this.open && ['reading','live'].includes(m.phase) && this.playing(p) && !this.out(p);
   }
   // Already missed this question: the whole team in a scrimmage, just the player in practice.
   out(p){ const e = this.entry(); return !!e && e.attempts.some(a=>this.practice ? a.pid === p.pid : a.team === p.seat); }
@@ -284,6 +286,7 @@ class Referee {
     const m = this.R.m, p = this.R.players[b.pid], total = wordsOf(this.cur().question).length;
     const interrupted = !b.done;
     const seconds = interrupted ? null : m.phase === 'live' ? Math.max(0, m.total - Math.max(0, (this.ends.answer || 0) - b.at) / 1000) : 0;
+    m.leftover = m.phase === 'live' && this.ends.answer ? Math.max(0, (this.ends.answer - b.at) / 1000) : 0;
     this.cancelPlay();
     m.buzz = { pid: p.pid, team: p.seat, player: p.name, interrupted, heard: interrupted ? Math.min(b.heard, total) : total, sure: b.sure, total, seconds };
     m.phase = 'answering'; m.total = this.R.cfg.typeSecs;
@@ -292,7 +295,7 @@ class Referee {
   }
   mayAnswer(p){
     const m = this.R.m; if (!m || !this.playing(p)) return false;
-    if (m.stage === 'toss') return m.phase === 'answering' && m.buzz.pid === p.pid;
+    if (this.open) return m.phase === 'answering' && m.buzz.pid === p.pid;
     if (!['reading','live'].includes(m.phase) || p.seat !== m.bonusTeam) return false;
     const c = this.R.players[this.R.captains[m.bonusTeam]];
     return this.playing(c) ? c.pid === p.pid : true;
@@ -305,13 +308,13 @@ class Referee {
   submit(p, text, msg){
     const m = this.R.m;
     if (this.R.cfg.answers !== 'typed') return;
-    if (m.stage === 'bonus'){ if (!text) return; this.bonusBuzz(p, msg); }
+    if (!this.open){ if (!text) return; this.bonusBuzz(p, msg); }
     this.cancelPlay(); m.buzz.typed = text;
     if (checkAnswer(this.cur(), text)) this.judge(true);
     else if (text && this.mod()){ m.phase = 'judging'; this.update(); }
     else this.judge(false);
   }
-  spoken(p, msg){ const m = this.R.m; if (m.stage === 'bonus') this.bonusBuzz(p, msg); this.cancelPlay(); m.phase = 'judging'; this.update(); }
+  spoken(p, msg){ const m = this.R.m; if (!this.open) this.bonusBuzz(p, msg); this.cancelPlay(); m.phase = 'judging'; this.update(); }
 
   /* ---------- judging ---------- */
   judge(ok, final){
@@ -322,10 +325,10 @@ class Referee {
     this.entry().attempts.push(a); m.buzz = null;
     if (ok){ m.teams.find(t=>t.id === team).score += toss ? m.rules.tossPts : m.rules.bonusPts; if (toss) m.bonusTeam = team; this.reveal(); return; }
     if (a.outcome === 'neg'){ if (this.practice) m.gift += m.rules.negPts; else m.teams.forEach(t=>{ if (t.id !== team && !t.gone) t.score += m.rules.negPts; }); }
-    const left = toss && !final && (!this.practice || this.R.cfg.keepGoing) && this.list().some(p=>this.playing(p) && !this.out(p));
+    const left = this.open && !final && (!this.practice || this.R.cfg.keepGoing) && this.list().some(p=>this.playing(p) && !this.out(p));
     if (!left){ this.reveal(); return; }
     this.tell(`${a.player}: ${a.typed ? '"' + a.typed + '" is ' : ''}incorrect${a.outcome === 'neg' ? ' (neg)' : ''}`);
-    if (a.interrupted) this.read(); else { this.R.m.qk++; this.goLive(m.rules.toss); }
+    if (a.interrupted) this.read(); else { m.qk++; if (toss) this.goLive(m.rules.toss); else this.goLive(Math.max(3, m.leftover), m.rules.bonus); }   // a bossup keeps its one 20-second window, with at least 3 seconds left to react
   }
   mayRule(p, a){   // who can change a ruling after the answer is shown
     return !!a && (p.pid === this.R.hostId || (this.practice && this.playing(p)));
@@ -379,7 +382,7 @@ class Referee {
     if (!m) return v;
     if (this.resumePending){ v.paused = true; return v; }
     const q = this.cur(), shown = m.phase === 'revealed', e = this.entry();
-    v.m = { title: m.title, qk: m.qk, phase: m.phase, stage: m.stage, at: m.setIdx + 1, of: m.sets.length, teams: m.teams.filter(t=>!t.gone), gift: m.gift, bonusTeam: m.bonusTeam, out: m.stage === 'toss' && m.phase !== 'revealed' ? this.list().filter(x=>this.isTeam(x.seat) && this.out(x)).map(x=>x.pid) : [], ready: m.ready,
+    v.m = { title: m.title, qk: m.qk, phase: m.phase, stage: m.stage, at: m.setIdx + 1, of: m.sets.length, teams: m.teams.filter(t=>!t.gone), gift: m.gift, bonusTeam: m.bonusTeam, open: this.open, bossup: m.stage === 'bonus' && !!m.rules.bossup, out: this.open && m.phase !== 'revealed' ? this.list().filter(x=>this.isTeam(x.seat) && this.out(x)).map(x=>x.pid) : [], ready: m.ready,
       clock: m.clock && { half: m.clock.half, left: m.clock.left, over: m.clock.over, restLeft: m.clock.restLeft },
       left: this.ends.answer ? Math.max(0, (this.ends.answer - Date.now()) / 1000) : null, total: m.total,
       buzz: m.buzz && { pid: m.buzz.pid, player: m.buzz.player, team: m.buzz.team, typed: m.phase === 'judging' && (mod || m.buzz.pid === p.pid) ? m.buzz.typed || '' : undefined },

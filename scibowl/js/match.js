@@ -13,7 +13,7 @@ function startMatch(title, sets){
     id: newId(), title, startedAt: Date.now(), solo, qs,
     sets: sets.map(s=>({ t: s.tossup ? s.tossup.uid : null, b: s.bonuses.map(q=>q.uid) })),
     labelA: solo ? 'Me' : prefs.teamAName, labelB: prefs.teamBName,
-    rules: { toss: comp ? 5 : prefs.tossSeconds, bonus: comp ? (prefs.format === 'visual' ? 30 : 20) : prefs.bonusSeconds, tossPts: comp ? 4 : prefs.tossPoints, bonusPts: comp ? 10 : prefs.bonusPoints, negPts: comp ? 4 : prefs.negPoints, official: comp || prefs.official, alwaysBonus: !comp && prefs.alwaysBonus, cues: comp || prefs.cues },
+    rules: { toss: comp ? 5 : prefs.tossSeconds, bonus: comp ? (prefs.format === 'visual' ? 30 : 20) : prefs.bonusSeconds, tossPts: comp ? 4 : prefs.tossPoints, bonusPts: comp ? 10 : prefs.bonusPoints, negPts: comp ? 4 : prefs.negPoints, official: comp || prefs.official, alwaysBonus: prefs.alwaysBonus && (!comp || (!solo && prefs.bossup)), bossup: !solo && prefs.bossup, cues: comp || prefs.cues },
     clock: comp ? { half: 1, left: f[1] * 60, length: f[1] * 60, rest: f[2] * 60, paused: false, over: false, atBreak: false } : null,
     setIdx: 0, bonusIdx: 0, stage: '', scoreA: 0, scoreB: 0, gift: 0,
     phase: 'idle', buzzedTeam: null, bonusTeam: null, locked: [], pending: null, answerShown: false, log: []
@@ -41,6 +41,7 @@ async function finishSaved(m){ M = m; undoStack = []; endMatch(); }
 
 const entry = ()=> M.log[M.log.length - 1];
 const cur = ()=>{ const s = M.sets[M.setIdx]; return s ? M.qs[M.stage === 'bonus' ? s.b[M.bonusIdx] : s.t] : null; };
+const isOpen = ()=> M.stage === 'toss' || !!M.rules.bossup;   // both teams may buzz
 const other = (t)=> t === 'A' ? 'B' : 'A';
 const label = (t)=> t === 'A' ? M.labelA : M.labelB;
 const persist = ()=>{ if (M) dbPut('misc', { key:'live', m: JSON.parse(JSON.stringify(M)) }); };
@@ -73,7 +74,7 @@ function advance(){   // from a revealed answer
   if (M.phase !== 'revealed') return;
   const set = M.sets[M.setIdx];
   if (M.stage === 'toss'){
-    if (set.b.length && (M.bonusTeam || M.rules.alwaysBonus)){ M.stage = 'bonus'; M.bonusIdx = 0; if (M.solo) M.bonusTeam = 'A'; loadQuestion(); }
+    if (set.b.length && (M.bonusTeam || M.rules.alwaysBonus)){ M.stage = 'bonus'; M.bonusIdx = 0; if (M.solo) M.bonusTeam = 'A'; if (M.rules.bossup) M.bonusTeam = null; loadQuestion(); }
     else nextSet();
   } else if (++M.bonusIdx < set.b.length) loadQuestion(); else nextSet();
 }
@@ -91,7 +92,7 @@ function startReading(){
   drawControls();
   let live = true, stopInner = null, gap = null;
   run.stopRead = ()=>{ live = false; clearTimeout(gap); if (stopInner) stopInner(); };
-  const intro = [q.kind === 'BONUS' ? 'Bonus' : 'Toss-up', q.category, q.type].filter(Boolean).join(', ');
+  const intro = [q.kind === 'BONUS' ? M.rules.bossup ? 'Boss up' : 'Bonus' : 'Toss-up', q.category, q.type].filter(Boolean).join(', ');
   say(intro, { onDone: ()=>{ if (!live) return; gap = setTimeout(()=>{
     if (!live) return;
     stopInner = readAloud(q.question, $('qtext'), {
@@ -140,7 +141,7 @@ function showBreak(){
 // On a bonus only the team that earned it may answer (either, if nobody did).
 function canBuzz(team){
   if (!M || (M.phase !== 'reading' && M.phase !== 'live') || M.locked.includes(team) || (M.solo && team === 'B')) return false;
-  return M.stage === 'toss' || !M.bonusTeam || M.bonusTeam === team;
+  return isOpen() || !M.bonusTeam || M.bonusTeam === team;
 }
 function buzz(team, player){
   if (!canBuzz(team)) return false;
@@ -155,7 +156,7 @@ function buzz(team, player){
 function drawFlag(){
   const f = $('buzzFlag'), t = M.buzzedTeam, on = M.phase === 'buzzed' && !(M.solo);
   f.hidden = !on; f.className = 'buzz-flag ' + (t === 'B' ? 'b' : 'a');
-  if (on) f.textContent = M.stage === 'bonus' ? `${label(t)} answering` : `${M.pending.player ? M.pending.player + ', ' : ''}${label(t)} buzzed in`;
+  if (on) f.textContent = !isOpen() ? `${label(t)} answering` : `${M.pending.player ? M.pending.player + ', ' : ''}${label(t)} buzzed in`;
   $('panelA').classList.toggle('buzzed', M.phase === 'buzzed' && t === 'A'); $('panelB').classList.toggle('buzzed', M.phase === 'buzzed' && t === 'B');
 }
 function remember(){
@@ -177,10 +178,10 @@ function judge(correct){
   // including one made while the question is being re-read.
   if (a.outcome === 'neg' && M.rules.official){ if (M.solo) M.gift += M.rules.negPts; else M[team === 'A' ? 'scoreB' : 'scoreA'] += M.rules.negPts; }
   M.locked.push(team);
-  if (!toss || M.solo || M.locked.length > 1){ reveal(); return; }
+  if (!isOpen() || M.solo || M.locked.length > 1){ reveal(); return; }
   M.buzzedTeam = null; persist();
   if (a.interrupted) startReading();      // re-read in full for the other team
-  else { M.phase = 'live'; run.remaining = Math.max(1, run.remaining); drawControls(); startTimer(); }
+  else { M.phase = 'live'; run.remaining = Math.max(toss ? 1 : 3, run.remaining); drawControls(); startTimer(); }
   drawFlag();
 }
 function undo(){
@@ -228,7 +229,7 @@ function drawQuestion(){
 }
 function drawMeta(){
   const q = cur(), on = markOf(q.uid).flagged;
-  const bonusFor = M.stage === 'bonus' && !M.solo && M.bonusTeam ? ` for ${label(M.bonusTeam)}` : '';
+  const bonusFor = M.stage === 'bonus' && M.rules.bossup ? ', bossup for both teams' : M.stage === 'bonus' && !M.solo && M.bonusTeam ? ` for ${label(M.bonusTeam)}` : '';
   fill($('stageMeta'), kindBadge(q), h('span', {}, topicLine({ ...q, subtopic:'' }) + bonusFor),
     btn(on ? 'Flagged' : 'Flag', (e)=>{ e.currentTarget.blur(); toggleFlag(); }, on ? 'on' : ''),
     !M.solo && btn('Moderator window', openModWindow),
@@ -242,7 +243,7 @@ function actionsNow(){
   const add = (label, key, cls, fn, on = true)=> out.push({ label, key, cls, fn, on });
   if (p === 'idle') add('Read question', 'Space', 'primary', startReading);
   else if (p === 'reading' || p === 'live'){
-    if (M.stage === 'bonus'){
+    if (!isOpen()){
       if (M.solo || M.bonusTeam) add('Answer given', 'Space', 'primary', ()=>buzz(M.bonusTeam || 'A'));
       else { add(M.labelA + ' answers', '←', 'buzz-btn a', ()=>buzz('A')); add(M.labelB + ' answers', '→', 'buzz-btn b', ()=>buzz('B')); }
     } else if (M.solo) add('Buzz', 'Space', 'buzz-btn a', ()=>buzz('A'));

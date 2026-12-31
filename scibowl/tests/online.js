@@ -26,7 +26,7 @@ function room(teams, seats, cfg = {}){
   r.configure({ cfg: { typeSecs: 1, toss: 1, bonus: 1, ...cfg } });
   Object.entries(seats).forEach(([pid, seat])=>{ if (pid !== host) r.join(pid, pid, seat); else if (seat !== 'A') r.recv(pid, { t:'seat', seat }); });
   const act = (pid, t, x = {})=>r.recv(pid, { t, qk: r.R.m && r.R.m.qk, ...x });
-  const until = async (f, what)=>{ for (let i = 0; i < 400; i++){ if (f(r.R.m)) return; await sleep(10); } bad++; console.log('FAIL timed out waiting for', what, r.R.m && r.R.m.phase); };
+  const until = async (f, what)=>{ for (let i = 0; i < 900; i++){ if (f(r.R.m)) return; await sleep(10); } bad++; console.log('FAIL timed out waiting for', what, r.R.m && r.R.m.phase); };
   const phase = (p)=>until(m=>m && m.phase === p, p);
   const score = ()=>r.R.m.teams.filter(t=>!t.gone).map(t=>t.score);
   return { r, P, log, act, until, phase, score, m: ()=>r.R.m };
@@ -59,6 +59,21 @@ function room(teams, seats, cfg = {}){
     g.act('b2','skip'); ok('players cannot skip', g.m().setIdx, 1); g.act('a1','skip'); ok('skip undoes the question and moves on', [g.score(), g.m().setIdx, g.m().stage, g.m().skipped], [[14,0],2,'toss',['TOSS-UP2']]);
     await sleep(20); g.act('b2','buzz',{ heard: 1 }); await g.phase('answering'); g.act('a1','skip'); ok('skip works while someone is answering', [g.m().setIdx, g.m().phase, g.m().buzz], [3,'reading',null]);
     g.r.hold = false; g.act('a1','end'); const f = g.log.final; ok('unheard questions stay secret', [f.qs['TOSS-UP4'].question, f.qs['TOSS-UP4'].answer], ['','']); ok('final has team scores', f.teams.map(x=>[x.name, x.score]), [['Team 1',14],['Team 2',0]]); g.r.destroy();
+  }
+  { // bossups: every bonus is open to all teams
+    const g = room(2, { a1:'A', a2:'A', b1:'B' }, { bossup: true, bonus: 5 }); g.r.start('T', sets(4)); await g.phase('live');
+    g.act('a1','buzz',{ done: true }); await g.phase('answering'); g.act('a1','answer',{ text:'right' }); g.act('a1','next'); ok('bossup belongs to nobody', [g.m().stage, g.m().bonusTeam], ['bonus',null]);
+    await g.phase('live'); ok('anyone can buzz, nobody just types', [g.P.a2.m.canBuzz, g.P.b1.m.canBuzz, g.P.a1.m.canAnswer], [true,true,false]); ok('bonus window is kept', g.m().total, 5);
+    await sleep(1000); g.act('b1','buzz',{ done: true }); await g.phase('answering'); await sleep(400); g.act('b1','answer',{ text:'no' }); ok('a miss is not a neg and leaves the rest of the time', [g.r.entry().attempts[0].outcome, g.score(), g.m().phase, g.P.b1.m.canBuzz, g.P.a2.m.canBuzz, g.P.a2.m.left > 3.6 && g.P.a2.m.left < 4.1], ['wrong',[4,0],'live',false,true,true]);
+    g.act('a2','buzz',{ done: true }); await g.phase('answering'); g.act('a2','answer',{ text:'bonus' }); ok('worth bonus points', g.score(), [14,0]);
+    g.act('a1','next'); await g.phase('live'); await g.phase('revealed'); g.act('a1','next'); ok('read even when the toss-up was missed', [g.m().stage, g.m().setIdx], ['bonus',1]);
+    g.r.hold = true; await sleep(30); g.act('a1','buzz',{ heard: 2 }); await g.phase('answering'); g.act('a1','answer',{ text:'no' }); ok('interrupting a bossup wrongly costs nothing, and it is re-read', [g.r.entry().attempts[0].outcome, g.score(), g.m().phase, g.P.b1.m.canBuzz], ['wrong',[14,0],'reading',true]);
+    g.act('b1','buzz',{ heard: 1 }); await g.phase('answering'); g.r.leave('b1'); ok('leaving mid-answer ends it once every team is out', g.m().phase, 'revealed');
+    g.act('a1','rule',{ i: 1, ok: true }); ok('host can overrule a bossup', g.score(), [14,10]); g.r.destroy();
+  }
+  { // bossups in a one-team practice, and turned off after toss-up misses
+    const g = room(1, { a:'A', b:'A' }, { bossup: true }); g.r.start('T', sets(2)); await g.phase('live'); g.act('a','show'); g.act('a','next'); await g.phase('live'); g.act('b','buzz',{ done: true }); await g.phase('answering'); g.act('b','answer',{ text:'x' }); ok('teammates buzz for themselves', [g.P.a.m.canBuzz, g.P.b.m.canBuzz], [true,false]); g.r.destroy();
+    const h = room(2, { a:'A', b:'B' }, { bossup: true, everyBonus: false }); h.r.start('T', sets(2)); await h.phase('live'); h.act('a','show'); h.act('a','next'); ok('can be limited to won toss-ups', [h.m().stage, h.m().setIdx], ['toss',1]); h.r.destroy();
   }
   { // three teams
     const g = room(3, { a:'A', b:'B', c:'C' }); g.r.start('T', sets(3)); g.r.hold = true; await sleep(30);

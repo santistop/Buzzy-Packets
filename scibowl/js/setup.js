@@ -31,6 +31,7 @@ RENDER.setup = function(src){
         field('Players', select([['solo','Just me'],['duo','Two teams']], prefs.mode, (v)=>{ savePrefs({ mode: v }); redraw(); })),
         field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), prefs.format, (v)=>{ savePrefs({ format: v }); redraw(); }), prefs.format === 'practice' ? null : 'Uses official scoring, a game clock, a 2-minute break and spoken time warnings.')),
       duo && h('div', { class:'grid2' }, field('First team', text('teamAName')), field('Second team', text('teamBName'))),
+      duo && check('Bossups: open every bonus to both teams, and either can buzz', prefs.bossup, (v)=>{ savePrefs({ bossup: v }); redraw(); }),
       check('Always read the bonus, even when the toss-up is missed', prefs.alwaysBonus, set('alwaysBonus')),
       check('Read questions aloud automatically', prefs.autoRead, set('autoRead')),
       h('p', { class:'hint' }, 'Timers, points and the reading voice are in ', btn('Settings', ()=>go('settings'), 'quiet'), '.')),

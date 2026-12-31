@@ -243,7 +243,7 @@ function drawLobby(root, s){
       h('div', { class:'actions' }, btn(web ? 'Copy invite link' : 'Copy invite', async ()=>{ try { await navigator.clipboard.writeText(invite); toast('Copied.'); } catch(e){ dialog('Invite', h('p', { style:'overflow-wrap:anywhere' }, invite), (c)=>btn('Close', c)); } }), btn(host ? 'Close room' : 'Leave', ()=> host ? confirmBox('Close this room?', 'Everyone will be disconnected.', 'Close room', ()=>ON.leave()) : ON.leave(), 'quiet'))),
     linkNotice(),
     h('section', { class:'card' }, h('h2', {}, scrim ? 'Scrimmage' : 'Team practice'),
-      h('p', { class:'hint', style:'margin-bottom:.9rem' }, scrim ? 'Up to five players per team, with four playing at a time. A neg gives every other team 4 points, and only the team that wins a toss-up gets its bonus.' : 'Everyone is on one team and buzzes for themselves. Bonuses are answered together through the captain.' + (host ? ' Add a team to make it a scrimmage.' : '')),
+      h('p', { class:'hint', style:'margin-bottom:.9rem' }, scrim ? 'Up to five players per team, with four playing at a time. A neg gives every other team 4 points. ' + (s.cfg.bossup ? 'Bonuses are bossups: any team can buzz.' : 'Only the team that wins a toss-up gets its bonus.') : 'Everyone is on one team and buzzes for themselves. ' + (s.cfg.bossup ? 'Bonuses are bossups: anyone can buzz.' : 'Bonuses are answered together through the captain.') + (host ? ' Add a team to make it a scrimmage.' : '')),
       h('div', { id:'seats' })),
     host ? hostSetup(s, cfg, scrim) : h('section', { class:'card' }, h('p', { class:'hint' }, 'Waiting for the host to start. ', h('b', {}, s.cfg.answers === 'typed' ? 'Answers are typed.' : 'Answers are spoken, so be on a call together.'))),
     h('section', { class:'card' }, h('h2', {}, 'Chat'), h('div', { id:'chatLog', class:'chatlog' }), chatForm(s, draft)),
@@ -282,21 +282,21 @@ function drawTeams(box, s){
 function teamsDialog(){ const body = h('div', { id:'teamsDialog' }); dialog('Teams', body, (close)=>btn('Done', close, 'primary'), true); drawTeams(body, ON.s); }
 function hostSetup(s, cfg, scrim){
   if (!pick.packets.size && S.packets.length) pick.packets.add(S.packets[0].id);
-  const chosen = S.packets.filter(p=>pick.packets.has(p.id)), kinds = scrim && prefs.kinds === 'bonus' ? 'pairs' : prefs.kinds;
+  const chosen = S.packets.filter(p=>pick.packets.has(p.id)), boss = s.cfg.bossup, kinds = scrim && !boss && prefs.kinds === 'bonus' ? 'pairs' : prefs.kinds;
   const make = ()=>{
-    const ok = (q)=>q.answer; let sets = kinds === 'pairs' ? chosen.flatMap(p=>buildSets(p.questions.filter(ok))).filter(x=>x.tossup || !scrim) : chosen.flatMap(p=>p.questions).filter(q=>ok(q) && (q.kind === 'BONUS') === (kinds === 'bonus')).map(q=>q.kind === 'BONUS' ? { tossup: null, bonuses:[q] } : { tossup: q, bonuses: [] });
+    const ok = (q)=>q.answer; let sets = kinds === 'pairs' ? chosen.flatMap(p=>buildSets(p.questions.filter(ok))).filter(x=>x.tossup || !scrim || boss) : chosen.flatMap(p=>p.questions).filter(q=>ok(q) && (q.kind === 'BONUS') === (kinds === 'bonus')).map(q=>q.kind === 'BONUS' ? { tossup: null, bonuses:[q] } : { tossup: q, bonuses: [] });
     sets = sets.map(x=>({ tossup: x.tossup && { ...x.tossup, packetId: x.tossup.uid.split('.')[0] }, bonuses: x.bonuses.map(b=>({ ...b, packetId: b.uid.split('.')[0] })) }));
     if (prefs.shuffle) sets = shuffled(sets); return pick.count ? sets.slice(0, pick.count) : sets; };
   const total = make().length, redraw = ()=>ON.draw(), seen = chosen.flatMap(p=>p.questions).filter(q=>statusOf(q.uid)).length;
   return h('section', { class:'card' }, h('h2', {}, 'Match setup'),
     S.packets.length ? h('div', { class:'field' }, h('div', { class:'chips', role:'group', 'aria-label':'Packets' }, S.packets.map(p=>chip(packetName(p), pick.packets.has(p.id), ()=>{ pick.packets.has(p.id) ? pick.packets.delete(p.id) : pick.packets.add(p.id); redraw(); })))) : h('p', { class:'hint err', style:'margin-bottom:.8rem' }, 'Add a packet on the Packets screen first.'),
     seen > 0 && h('p', { class:'hint', style:'margin-bottom:.8rem' }, `You have already answered ${plural(seen, 'question')} here, which gives you an edge. An unplayed packet is fairer.`),
-    h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim ? [] : [['bonus','Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })), field('How many sets (0 for all)', numberInput(pick.count, 0, 999, (v)=>{ pick.count = v; setTimeout(redraw); })),
+    h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim && !boss ? [] : [['bonus', boss ? 'Bossups only' : 'Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })), field('How many sets (0 for all)', numberInput(pick.count, 0, 999, (v)=>{ pick.count = v; setTimeout(redraw); })),
       field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), s.cfg.format, (v)=>cfg({ format: v }))),
       field('Answers', select([['typed','Typed, checked automatically'],['spoken','Spoken on a call, judged by a person']], s.cfg.answers, (v)=>cfg({ answers: v })), s.cfg.answers === 'typed' ? scrim ? 'You can overrule the result once the answer is shown.' : 'Anyone can overrule the result once the answer is shown.' : scrim ? 'You judge each answer, so choose "Moderate only" for yourself above.' : 'Say it out loud, then mark yourself.'),
       s.cfg.answers === 'typed' && field('Seconds to type after a buzz', numberInput(s.cfg.typeSecs, 3, 60, (v)=>cfg({ typeSecs: v }))), field('Reading speed for everyone', numberInput(s.cfg.rate, 0.5, 2, (v)=>cfg({ rate: v }), 0.05))),
     check('Shuffle the order', prefs.shuffle, (v)=>savePrefs({ shuffle: v })),
-    !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })), !scrim && check('Always read the bonus', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v })),
+    !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })), check('Bossups: open every bonus to all teams, and anyone can buzz', boss, (v)=>cfg({ bossup: v })), (!scrim || boss) && check('Read the bonus even when the toss-up is missed', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v })),
     h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint', style:'flex:1;min-width:200px' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(chosen.map(packetName).join(', '), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
 }
 function chatForm(s, draft){
@@ -323,7 +323,7 @@ function drawLive(root, s){
   fill($('liveNotice'), linkNotice());
   $('liveAt').textContent = `${m.at} of ${m.of}`; $('liveClock').hidden = !m.clock;
   const endBtn = host ? btn('End match', ()=>confirmBox('End this match for everyone?', 'Everyone gets the results so far.', 'End match', ()=>ON.act('end')), 'quiet') : btn('Leave', ()=>confirmBox('Leave this match?', 'You can come back with the same room code.', 'Leave', ()=>ON.leave()), 'quiet');
-  fill($('liveMeta'), m.q && kindBadge(m.q), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(' · ') + (m.stage === 'bonus' && !prac ? ` for ${nameOf(m.bonusTeam)}` : '')), host && btn('Teams', teamsDialog), endBtn);
+  fill($('liveMeta'), m.q && (m.bossup ? h('span', { class:'badge bonus' }, 'Bossup') : kindBadge(m.q)), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(' · ') + (m.bossup ? ', open to everyone' : m.stage === 'bonus' && !prac ? ` for ${nameOf(m.bonusTeam)}` : '')), host && btn('Teams', teamsDialog), endBtn);
   const flag = $('liveFlag'); flag.hidden = !m.buzz; if (m.buzz){ flag.className = 'buzz-flag team ' + teamColor(s, m.buzz.team); flag.textContent = m.phase === 'judging' ? `${m.buzz.player} answered${m.buzz.typed ? `: ${m.buzz.typed}` : ''}` : `${m.buzz.player}${prac ? '' : ', ' + nameOf(m.buzz.team)} buzzed`; }
   if (m.q && m.q.question && (m.phase === 'revealed' || (me.seat === 'mod' && m.phase === 'live'))) $('liveText').innerHTML = richHtml(m.q.question);
   if (m.phase === 'break' || s.m.paused) $('liveText').textContent = '';
@@ -353,8 +353,8 @@ function liveControls(s, m, me, host, prac, nameOf){
     kids = host ? [h('button', { type:'button', class:'primary', onclick: ()=>ON.act('next') }, 'Next question', kbd('Space')), who.length > 0 && h('p', { class:'hint inline' }, `${who.filter(p=>m.ready.includes(p.pid)).length} of ${who.length} ready`)]
       : [plays && h('button', { type:'button', class:'primary', disabled: r, onclick: ()=>ON.act('ready') }, r ? 'Ready ✓' : 'Ready', !r && kbd('Space')), h('p', { class:'hint inline' }, 'The host moves on when they choose.')];
   }
-  else if (m.stage === 'toss' && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn team ' + teamColor(s, me.seat), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'BUZZ' : 'Locked out', kbd('Space'))];
-  else kids = [h('p', { class:'hint' }, m.phase === 'answering' ? `${m.buzz.player} is answering` : m.phase === 'judging' ? 'Waiting for a ruling' : m.stage === 'bonus' && plays && (prac || m.bonusTeam === me.seat) ? 'Talk it over. Your captain gives the answer.' : m.stage === 'bonus' ? `${nameOf(m.bonusTeam)} is working on the bonus` : 'Listening')];
+  else if (m.open && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn team ' + teamColor(s, me.seat), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'BUZZ' : 'Locked out', kbd('Space'))];
+  else kids = [h('p', { class:'hint' }, m.phase === 'answering' ? `${m.buzz.player} is answering` : m.phase === 'judging' ? 'Waiting for a ruling' : m.open ? 'Listening' : m.stage === 'bonus' && plays && (prac || m.bonusTeam === me.seat) ? 'Talk it over. Your captain gives the answer.' : m.stage === 'bonus' ? `${nameOf(m.bonusTeam)} is working on the bonus` : 'Listening')];
   if (host && ['reading','live'].includes(m.phase)) kids.push(btn('Show answer', ()=>ON.act('show'), 'quiet', { title:'End this question and show its answer' }));
   if (host && ['reading','live','answering','judging'].includes(m.phase)) kids.push(btn('Skip question', ()=>ON.act('skip'), 'quiet', { title:'Throw this question out. It will not count.' }));
   fill(box, kids); if (focus) $('liveAnswer').focus();
