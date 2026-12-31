@@ -52,13 +52,16 @@ class RelayConn {
   emit(k, v){ (this.on_[k] || []).forEach(f=>f(v)); }
   raw(o){ const n = ++this.n; this.q = this.q.then(async ()=>this.mq.publish(this.to, await seal(this.key, { ...o, id: this.id, n }))).catch(()=>{}); }   // one at a time, so order holds
   send(msg){ if (this.open) this.raw({ m: msg }); }
+  // A closing page can't wait for encryption, so its goodbye is prepared in advance.
+  async prepareBye(){ this.bye = await seal(this.key, { bye: 1, id: this.id, n: 1e15 }); }
+  sayBye(){ if (this.open && this.bye) this.mq.publish(this.to, this.bye); }
   close(silent){ if (!this.open && this.closed) return; if (!silent) this.raw({ bye: 1 }); this.open = false; if (!this.closed){ this.closed = true; this.emit('close'); } }
 }
 
 // Host side: listens on every relay server.
 class RelayHost {
   constructor(code, onConn, onChange){ this.onConn = onConn; this.onChange = onChange; this.links = new Map(); this.up = 0; this.start(code).catch(()=>{}); }
-  async start(code){ const k = await roomKeys(code); RELAYS.forEach(u=>this.listen(u, k)); this.sweep = setInterval(()=>this.links.forEach(c=>{ if (Date.now() - c.seen > 15000) this.drop(c); }), 3000); }
+  async start(code){ const k = await roomKeys(code); RELAYS.forEach(u=>this.listen(u, k)); this.sweep = setInterval(()=>this.links.forEach(c=>{ if (Date.now() - c.seen > 12000) this.drop(c); }), 3000); }
   drop(c){ this.links.delete(c.lk); c.close(true); }
   listen(url, k){
     if (this.off) return;
@@ -90,7 +93,7 @@ async function relayJoin(code, live, onConn){
         hi = setInterval(()=>{ if (won || !live() || tries++ > 12){ clearInterval(hi); if (won !== c.c) mq.down(); return; } c.c.raw({ hi: 1 }); }, 1000); setTimeout(()=>c.c.raw({ hi: 1 }), 150); },
       onMessage: (_, bytes)=>{ inbox = inbox.then(async ()=>{
         const o = await unseal(k.key, bytes), r = c.c; if (!r) return;
-        if (o.hi){ if (!won && live()){ won = r; r.open = true; r.last = o.n; clearInterval(hi); r.watch = setInterval(()=>{ if (Date.now() - r.seen > 15000) r.close(true); }, 3000); r.on('close', ()=>{ clearInterval(r.watch); setTimeout(()=>mq.down(), 400); }); mqs.forEach(x=>{ if (x !== mq) x.down(); }); onConn(r); } return; }
+        if (o.hi){ if (!won && live()){ won = r; r.open = true; r.prepareBye().catch(()=>{}); r.last = o.n; clearInterval(hi); r.watch = setInterval(()=>{ if (Date.now() - r.seen > 12000) r.close(true); }, 3000); r.on('close', ()=>{ clearInterval(r.watch); setTimeout(()=>mq.down(), 400); }); mqs.forEach(x=>{ if (x !== mq) x.down(); }); onConn(r); } return; }
         if (won !== r || !(o.n > r.last)) return;
         r.last = o.n; r.seen = Date.now(); if (o.bye) r.close(true); else if (o.m) r.emit('data', o.m);
       }).catch(()=>{}); },

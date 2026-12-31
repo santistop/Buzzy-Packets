@@ -1,6 +1,6 @@
 /* Offline copy. The network is tried first, so an updated site shows up right
    away; the saved copy is used when there's no connection. */
-const CACHE = 'scibowl-v6';
+const CACHE = 'scibowl-v7';
 const FILES = ['./','index.html','buzz.html','css/app.css','css/fonts.css',
   ...['richtext','parser','ui','storage','speech','data','home','review','setup','match','buzzers','answers','referee','relay','room','report','reader','progress','settings','main','buzz-client'].map(f=>`js/${f}.js`),
   'vendor/pdf.bundle.js','vendor/peerjs.min.js','vendor/qrcode.js',

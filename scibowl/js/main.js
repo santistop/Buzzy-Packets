@@ -11,7 +11,7 @@ async function start(){
   window.addEventListener('dragover', (e)=>e.preventDefault());
   window.addEventListener('drop', (e)=>{ e.preventDefault(); if (currentScreen === 'home' && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
   window.addEventListener('beforeunload', (e)=>{ if (ON && ON.isHost && ON.inGame()) e.preventDefault(); if (F.timer){ writeSaveFile(); e.preventDefault(); } });
-  window.addEventListener('pagehide', ()=>{ if (M && currentScreen === 'match') persist(); });
+  window.addEventListener('pagehide', ()=>{ if (ON && !ON.isHost && ON.conn && ON.conn.sayBye) ON.conn.sayBye(); if (M && currentScreen === 'match') persist(); });
   try { if (location.protocol.startsWith('http') && !window.SINGLE_FILE) navigator.serviceWorker.register('sw.js').catch(()=>{}); } catch(e){}
 }
 const goPlain = go;
