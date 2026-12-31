@@ -203,7 +203,7 @@ async function roomEntry(code){
   fill(root, h('div', { class:'page' }, h('h1', {}, 'Play online'), h('p', { class:'hint' }, 'Practice with your team or scrimmage another one. Everyone hears the same question at the same time on their own device.'),
     rec && rec.R && Date.now() - rec.at < DAY / 2 && h('div', { class:'notice' }, h('div', {}, h('b', {}, `Your room ${rec.code} was still open`), h('p', { class:'hint' }, 'Reopen it and everyone else reconnects by themselves.')),
       h('div', { class:'actions' }, btn('Discard', async ()=>{ await dbDel('misc','room'); roomEntry(code); }, 'quiet'), btn('Reopen room', async ()=>{ wakeVoice(); try { await peerLib(); } catch(e){ toast(e.message); return; } store.set('sbPid', rec.pid); ON = new Room(); ON.host(rec.name, rec.code, rec.R); go('room'); }, 'primary'))),
-    h('div', { style:'margin-top:1.4rem' }, field('Your name', name)), code ? [joinCard, makeCard] : [makeCard, joinCard]));
+    h('div', { style:'margin-top:1.4rem' }, field('Your name', name)), code ? [joinCard, makeCard] : [makeCard, joinCard], h('div', { style:'margin-top:1.2rem' }, btn('Check my connection', connectionDialog, 'quiet'))));
 }
 function newRoomCode(){ const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(n=>a[n % a.length]).join(''); }
 

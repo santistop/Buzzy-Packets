@@ -2,7 +2,8 @@
    browsers. When that happens, messages go through a public message server over
    an ordinary secure web connection instead, encrypted with a key made from the
    room code, so the server only passes along scrambled data. */
-let RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+// The first two use port 443, the same as ordinary websites, so strict networks allow them.
+let RELAYS = ['wss://mqtt.eclipseprojects.io/mqtt', 'wss://demo@demo.tbmq.io/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 
 // Just enough of the MQTT 3.1.1 protocol to publish and subscribe.
 class Mqtt {
@@ -10,9 +11,10 @@ class Mqtt {
     this.enc = new TextEncoder(); this.dec = new TextDecoder(); this.buf = new Uint8Array(0); this.ready = false; this.packetId = 1;
     const down = ()=>{ if (this.dead) return; this.dead = true; this.ready = false; clearInterval(this.beat); clearTimeout(this.guard); try { this.ws.close(); } catch(e){} onClose(); };
     this.guard = setTimeout(down, 9000); this.onMessage = onMessage; this.down = down;
-    try { this.ws = new WebSocket(url, 'mqtt'); } catch(e){ setTimeout(down); return; }
+    const user = (url.match(/^wss?:\/\/([^@/]+)@/) || [])[1];
+    try { this.ws = new WebSocket(url.replace(/\/\/[^@/]+@/, '//'), 'mqtt'); } catch(e){ setTimeout(down); return; }
     this.ws.binaryType = 'arraybuffer';
-    this.ws.onopen = ()=> this.packet(0x10, [...this.str('MQTT'), 4, 2, 0, 30, ...this.str('bz' + newId() + newId().slice(0, 4))]);
+    this.ws.onopen = ()=> this.packet(0x10, [...this.str('MQTT'), 4, user ? 0x82 : 2, 0, 30, ...this.str('bz' + newId() + newId().slice(0, 4)), ...(user ? this.str(user) : [])]);
     this.ws.onmessage = (e)=>{ const n = new Uint8Array(e.data), j = new Uint8Array(this.buf.length + n.length); j.set(this.buf); j.set(n, this.buf.length); this.buf = j; this.parse(()=>{ clearTimeout(this.guard); this.ready = true; this.beat = setInterval(()=>this.packet(0xC0, []), 12000); onOpen(); }); };
     this.ws.onclose = this.ws.onerror = down;
   }
@@ -101,4 +103,16 @@ async function relayJoin(code, live, onConn){
     });
     mqs.push(mq);
   });
+}
+
+/* ---------- connection check ---------- */
+function checkRelay(url){ return new Promise(done=>{ const t = 'buzzy/check/' + newId() + newId(); let at; const mq = new Mqtt(url, { onOpen: ()=>{ mq.subscribe(t); setTimeout(()=>{ at = Date.now(); mq.publish(t, new Uint8Array([1])); }, 300); setTimeout(()=>{ done(null); mq.down(); }, 5000); }, onMessage: ()=>{ done(Date.now() - at); mq.down(); }, onClose: ()=>done(null) }); }); }
+function checkDirect(){ return new Promise(done=>{ try { const pc = new RTCPeerConnection({ iceServers: [{ urls:'stun:stun.l.google.com:19302' }] }); const end = (v)=>{ done(v); pc.close(); }; pc.createDataChannel('x'); pc.onicecandidate = (e)=>{ if (e.candidate && /srflx|relay/.test(e.candidate.candidate)) end(true); }; pc.createOffer().then(o=>pc.setLocalDescription(o)); setTimeout(()=>end(false), 6000); } catch(e){ done(false); } }); }
+async function connectionDialog(){
+  const body = h('div', { role:'status' }, h('p', { class:'hint' }, 'Checking. This takes up to 10 seconds.'));
+  dialog('Connection check', body, (close)=>btn('Close', close));
+  const [direct, ...ms] = await Promise.all([checkDirect(), ...RELAYS.map(checkRelay)]), good = ms.filter(x=>x !== null).length;
+  const row = (ok, text)=>h('p', { class: ok ? 'ok' : 'err' }, (ok ? '✓ ' : '✗ ') + text);
+  fill(body, row(direct, direct ? 'Direct connections look available' : 'Direct connections are blocked on this network'), RELAYS.map((u, i)=>row(ms[i] !== null, `${new URL(u).hostname}: ${ms[i] === null ? 'not reachable' : ms[i] + ' ms'}`)),
+    h('p', { style:'margin-top:1rem' }, good ? 'You can play online from this network.' : direct ? 'You can probably play online, but there is no backup if a direct connection fails.' : 'Online play will not work on this network. Try another Wi-Fi or a phone hotspot.'));
 }
