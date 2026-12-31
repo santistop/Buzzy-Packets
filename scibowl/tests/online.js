@@ -106,6 +106,9 @@ function room(teams, seats, cfg = {}){
     await g.phase('live'); const saved = g.r.save(); g.r.destroy();
     const h = room(1, { h:'A' }); h.r.restore(saved); h.r.join('h','h'); h.r.join('a','a'); h.r.join('b','b'); ok('paused after a host reload', h.P.b.paused, true); h.r.resume(); ok('same question is read again', [h.m().setIdx, h.m().phase, h.score()], [1,'reading',[4,0]]); h.r.destroy();
   }
+  { // a room saved before a setting existed
+    const g = room(1, { a:'A' }); const old = g.r.save(); delete old.cfg.bossup; const h = room(1, { a:'A' }); h.r.restore(old); h.r.join('a','a'); h.act('a','config',{ cfg: { bossup: true } }); ok('new settings work in a reopened room', h.P.a.cfg.bossup, true); g.r.destroy(); h.r.destroy();
+  }
   { // seats
     const g = room(2, { a:'A' }); for (let i = 0; i < 9; i++) g.r.join('p' + i, 'Sam'); ok('newcomers balance the teams', [g.r.team('A').length, g.r.team('B').length], [5,5]); ok('fifth is on the bench', g.r.team('A').filter(p=>p.bench).length, 1); ok('names are made unique', new Set(g.r.list().map(p=>p.name)).size, 10);
     g.act('p1','config',{ cfg: { rate: 2 } }); ok('only the host changes settings', g.r.R.cfg.rate, 1); g.r.destroy();

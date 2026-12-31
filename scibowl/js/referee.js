@@ -364,7 +364,8 @@ class Referee {
 
   /* ---------- after the host's page reloads ---------- */
   save(){ return JSON.parse(JSON.stringify(this.R)); }
-  restore(R){ this.R = R; this.list().forEach(p=>{ if (p.pid !== R.hostId) p.online = false; }); this.resumePending = !!R.m; }
+  // Settings added since the room was saved keep their defaults; without this they could never be changed.
+  restore(R){ this.R = { ...R, cfg: { ...this.R.cfg, ...R.cfg } }; this.list().forEach(p=>{ if (p.pid !== R.hostId) p.online = false; }); this.resumePending = !!R.m; }
   resume(){
     const m = this.R.m; this.resumePending = false; if (!m) return;
     this.runClock();
