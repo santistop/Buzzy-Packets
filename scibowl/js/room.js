@@ -28,31 +28,35 @@ class Room {
     if (!saved) this.save();
   }
   openPeer(){
+    if (!this.relay) this.relay = new RelayHost(this.code, (c)=>this.wire(c), ()=>this.online());
     const peer = this.peer = new Peer(roomId(this.code), peerServer || undefined);
-    peer.on('open', ()=>{ this.link = 'open'; this.tries = 0; this.draw(); });
+    peer.on('open', ()=>{ this.peerUp = true; this.tries = 0; this.online(); });
     peer.on('error', (e)=>{
-      if (e.type === 'peer-unavailable' || e.type === 'webrtc') return;
+      if (e.type === 'peer-unavailable' || e.type === 'webrtc' || this.peer !== peer) return;
       // Just after a reload the server can still think the old page holds the code.
-      if (this.link !== 'open' && this.tries++ < 12){ peer.destroy(); this.link = 'retrying'; this.retry = setTimeout(()=>this.openPeer(), 3000); } else if (this.link !== 'open') this.link = 'failed';
-      this.draw();
+      if (!this.peerUp && this.tries++ < 12 && e.type !== 'browser-incompatible'){ peer.destroy(); this.retry = setTimeout(()=>this.openPeer(), 3000); } else if (!this.peerUp) this.peerFailed = true;
+      this.online();
     });
     peer.on('disconnected', ()=>{ setTimeout(()=>{ if (this.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000); });
-    peer.on('connection', (conn)=>{
-      let pid = null;
-      conn.on('data', (msg)=>{
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.t === 'join'){
-          if (msg.v !== ROOM_PROTOCOL){ conn.send({ t:'refused', why:'Your copy of the app is a different version from the host\'s. Get the same file from the host.' }); return; }
-          const id = String(msg.pid || '').slice(0, 60); if (!id || id === this.pid) return;
-          const old = this.conns.get(id); pid = id; this.conns.set(id, conn);
-          if (old && old !== conn) old.close();
-          if (!this.ref.join(id, msg.name, msg.seat)){ conn.send({ t:'refused', why:'This room is full.' }); this.conns.delete(id); pid = null; }
-        } else if (pid && this.conns.get(pid) === conn) this.ref.recv(pid, msg);
-      });
-      const gone = ()=>{ if (pid && this.conns.get(pid) === conn){ this.conns.delete(pid); this.ref.leave(pid); } };
-      conn.on('close', gone); conn.on('error', gone);
-      conn.on('iceStateChanged', (st)=>{ if (st === 'failed' || st === 'closed') gone(); });
+    peer.on('connection', (conn)=>this.wire(conn));
+  }
+  online(){ if (this.link === 'left') return; const was = this.link; this.link = this.peerUp || this.relay.up > 0 ? 'open' : this.peerFailed ? 'failed' : 'connecting'; if (this.link !== was) this.draw(); }
+  // One player's connection, direct or relayed.
+  wire(conn){
+    let pid = null;
+    conn.on('data', (msg)=>{
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'join'){
+        if (msg.v !== ROOM_PROTOCOL){ conn.send({ t:'refused', why:'Your copy of the app is a different version from the host\'s. Reload the page, or get the same file from the host.' }); return; }
+        const id = String(msg.pid || '').slice(0, 60); if (!id || id === this.pid) return;
+        const old = this.conns.get(id); pid = id; this.conns.set(id, conn);
+        if (old && old !== conn) old.close();
+        if (!this.ref.join(id, msg.name, msg.seat)){ conn.send({ t:'refused', why:'This room is full.' }); this.conns.delete(id); pid = null; }
+      } else if (pid && this.conns.get(pid) === conn) this.ref.recv(pid, msg);
     });
+    const gone = ()=>{ if (pid && this.conns.get(pid) === conn){ this.conns.delete(pid); this.ref.leave(pid); } };
+    conn.on('close', gone); conn.on('error', gone);
+    conn.on('iceStateChanged', (st)=>{ if (st === 'failed' || st === 'closed') gone(); });
   }
   deliver(pid, msg){
     if (pid === this.pid){ setTimeout(()=>this.onMessage(msg), 0); return; }
@@ -63,26 +67,37 @@ class Room {
   /* ---------- joining ---------- */
   join(name, code, seat){ Object.assign(this, { isHost: false, name, code, seat, tries: 0 }); this.connect(); }
   connect(){
-    clearTimeout(this.retry); if (this.peer) this.peer.destroy();
-    const peer = this.peer = new Peer('scibowl-player-' + newId() + newId(), peerServer || undefined);
+    clearTimeout(this.retry); clearTimeout(this.backup); if (this.peer) this.peer.destroy(); if (this.conn) this.conn.close();
+    this.conn = null; const turn = this.turn = (this.turn || 0) + 1, mine = ()=> this.turn === turn && this.link !== 'left';
+    let missing = false;
     const fail = (why, fatal)=>{
-      if (this.peer !== peer || this.link === 'left') return;
-      peer.destroy(); this.peer = null; stopSpeech();
-      if (fatal || this.tries++ >= (this.s ? 60 : 2)){ this.link = 'failed'; this.why = why; } else { this.link = this.s ? 'lost' : 'connecting'; this.retry = setTimeout(()=>this.connect(), 2000); }
+      if (!mine()) return;
+      this.turn++; clearTimeout(this.retry); clearTimeout(this.backup); if (this.peer) this.peer.destroy(); this.peer = null; stopSpeech();
+      if (fatal || this.tries++ >= (this.s ? 60 : 1)){ this.link = 'failed'; this.why = why; } else { this.link = this.s ? 'lost' : 'connecting'; this.retry = setTimeout(()=>this.connect(), 2000); }
       this.draw();
     };
-    this.retry = setTimeout(()=>fail('The host could not be reached. Some school and work networks block direct connections; a phone hotspot or home Wi-Fi often fixes it.'), 15000);
-    peer.on('error', (e)=>fail(e.type === 'peer-unavailable' ? 'No open room has that code. Check it with the host.' : 'Could not connect. Check your internet connection.'));
-    peer.on('open', ()=>{
-      const conn = this.conn = peer.connect(roomId(this.code), { reliable: true });
-      conn.on('open', ()=>{ clearTimeout(this.retry); conn.send({ t:'join', v: ROOM_PROTOCOL, pid: this.pid, name: this.name, seat: this.seat }); for (let i = 0; i < 5; i++) setTimeout(()=>this.ping(), i * 250); });
-      conn.on('data', (msg)=>{ if (msg && msg.t === 'refused'){ this.s = null; fail(msg.why, true); return; } this.tries = 0; this.link = 'open'; this.onMessage(msg); });
+    const use = (conn, how)=>{   // whichever route opens first wins
+      if (!mine() || this.conn){ if (this.conn !== conn) conn.close(); return; }
+      this.conn = conn; this.route = how; store.set('sbRoute', how); clearTimeout(this.retry); clearTimeout(this.backup); this.best = [];
+      conn.on('data', (msg)=>{ if (!mine()) return; if (msg && msg.t === 'refused'){ this.s = null; fail(msg.why, true); return; } this.tries = 0; this.link = 'open'; this.onMessage(msg); });
       conn.on('close', ()=>fail('The connection to the host was lost.'));
-      conn.on('iceStateChanged', (st)=>{ if (st === 'failed') fail('The connection to the host was lost.'); });
+      conn.send({ t:'join', v: ROOM_PROTOCOL, pid: this.pid, name: this.name, seat: this.seat }); for (let i = 0; i < 5; i++) setTimeout(()=>this.ping(), i * 250);
+      if (how === 'relay' && this.peer){ this.peer.destroy(); this.peer = null; }
+    };
+    const relay = ()=>{ if (mine() && !this.conn && !relay.on){ relay.on = true; relayJoin(this.code, ()=>mine() && !this.conn, (c)=>use(c, 'relay')).catch(()=>{}); } };
+    this.backup = setTimeout(relay, store.get('sbRoute') === 'relay' ? 0 : 3500);   // go straight to the relay where it was needed before
+    this.retry = setTimeout(()=>fail(missing ? 'No open room has that code. Check it with the host.' : 'The host could not be reached. Check that their room is still open, then try again.'), 17000);
+    const peer = this.peer = new Peer('scibowl-player-' + newId() + newId(), peerServer || undefined);
+    peer.on('error', (e)=>{ if (!mine() || this.conn) return; if (e.type === 'peer-unavailable') missing = true; relay(); });
+    peer.on('open', ()=>{
+      const conn = peer.connect(roomId(this.code), { reliable: true });
+      conn.on('open', ()=>use(conn, 'direct'));
+      conn.on('iceStateChanged', (st)=>{ if (st !== 'failed') return; if (this.conn === conn) fail('The connection to the host was lost.'); else relay(); });
     });
   }
   leave(){
     this.link = 'left'; clearInterval(this.tick); clearInterval(this.pinger); clearTimeout(this.retry); stopSpeech();
+    clearTimeout(this.backup); if (this.relay) this.relay.destroy();
     if (this.ref){ this.ref.destroy(); dbDel('misc', 'room'); }
     const p = this.peer; this.peer = null; if (this.conn) this.conn.close(); if (p) setTimeout(()=>p.destroy(), 100);
     ON = null; go('room');
@@ -212,7 +227,7 @@ function drawPaused(root, s){
 }
 function linkNotice(){
   if (ON.link === 'lost') return h('div', { class:'notice warn', style:'margin:0 0 .6rem' }, h('p', { class:'hint' }, 'Lost the host. Reconnecting…'));
-  if (ON.isHost && ON.link === 'failed') return h('div', { class:'notice warn' }, h('p', { class:'hint' }, 'The room could not go online, so nobody can join. Check your internet connection.'), btn('Try again', ()=>{ ON.tries = 0; ON.link = 'connecting'; ON.openPeer(); drawRoom(); }));
+  if (ON.isHost && ON.link === 'failed') return h('div', { class:'notice warn' }, h('p', { class:'hint' }, 'The room could not go online, so nobody can join. Check your internet connection.'), btn('Try again', ()=>{ ON.tries = 0; ON.peerFailed = false; ON.link = 'connecting'; ON.openPeer(); drawRoom(); }));
   if (ON.isHost && ON.link !== 'open') return h('div', { class:'notice' }, h('p', { class:'hint' }, 'Going online…'));
   return null;
 }
