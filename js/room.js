@@ -210,7 +210,7 @@ async function roomEntry(code){
 function newRoomCode(){ const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(n=>a[n % a.length]).join(''); }
 
 /* ---------- lobby ---------- */
-let pick = { packets: new Set(), count: 0, more: false };
+let pick = { packets: new Set(), cats: null, count: 0, more: false };
 document.addEventListener('menuclosed', ()=>{ if (ON && ON.s) ON.draw(); });
 function drawRoom(){
   const root = $('screen-room'), s = ON.s;
@@ -291,13 +291,16 @@ function teamsDialog(){ const body = h('div', { id:'teamsDialog' }); dialog('Tea
 function hostSetup(s, cfg, scrim){
   if (!pick.packets.size && S.packets.length) pick.packets.add(S.packets[0].id);
   const chosen = S.packets.filter(p=>pick.packets.has(p.id)), boss = s.cfg.bossup, kinds = scrim && !boss && prefs.kinds === 'bonus' ? 'pairs' : prefs.kinds;
+  const every = S.packets.length > 2 && chosen.length === S.packets.length;
+  const topics = [...new Set(chosen.flatMap(p=>p.questions.map(q=>q.category)))].sort(), cats = pickedTopics(topics, pick.cats);
   const make = ()=>{
-    const ok = (q)=>q.answer; let sets = kinds === 'pairs' ? chosen.flatMap(p=>buildSets(p.questions.filter(ok))).filter(x=>x.tossup || !scrim || boss) : chosen.flatMap(p=>p.questions).filter(q=>ok(q) && (q.kind === 'BONUS') === (kinds === 'bonus')).map(q=>q.kind === 'BONUS' ? { tossup: null, bonuses:[q] } : { tossup: q, bonuses: [] });
+    const ok = (q)=>q.answer, inTopic = (q)=>!cats || cats.has(q.category); let sets = kinds === 'pairs' ? setsForTopics(chosen.flatMap(p=>buildSets(p.questions.filter(ok))), cats).filter(x=>x.tossup || !scrim || boss) : chosen.flatMap(p=>p.questions).filter(q=>ok(q) && inTopic(q) && (q.kind === 'BONUS') === (kinds === 'bonus')).map(q=>q.kind === 'BONUS' ? { tossup: null, bonuses:[q] } : { tossup: q, bonuses: [] });
     sets = sets.map(x=>({ tossup: x.tossup && { ...x.tossup, packetId: x.tossup.uid.split('.')[0] }, bonuses: x.bonuses.map(b=>({ ...b, packetId: b.uid.split('.')[0] })) }));
     if (prefs.shuffle) sets = shuffled(sets); return pick.count ? sets.slice(0, pick.count) : sets; };
-  const total = make().length, redraw = ()=>ON.draw(), seen = chosen.flatMap(p=>p.questions).filter(q=>statusOf(q.uid)).length;
+  const total = make().length, redraw = ()=>ON.draw(), seen = chosen.flatMap(p=>p.questions).filter(q=>statusOf(q.uid) && (!cats || cats.has(q.category))).length;
   return h('section', { class:'card' }, h('h2', {}, 'Match setup'),
-    S.packets.length ? h('div', { class:'field' }, h('div', { class:'chips', role:'group', 'aria-label':'Packets' }, S.packets.map(p=>chip(packetName(p), pick.packets.has(p.id), ()=>{ pick.packets.has(p.id) ? pick.packets.delete(p.id) : pick.packets.add(p.id); redraw(); })))) : h('p', { class:'hint err', style:'margin-bottom:.8rem' }, 'Add a packet on the Packets screen first.'),
+    S.packets.length ? h('div', { class:'field' }, h('p', { class:'label' }, 'Packets'), h('div', { class:'chips', role:'group', 'aria-label':'Packets' }, S.packets.length > 2 && chip('All packets', every, ()=>{ pick.packets = new Set(S.packets.map(p=>p.id)); redraw(); }), S.packets.map(p=>chip(packetName(p), !every && pick.packets.has(p.id), ()=>{ if (every) pick.packets = new Set([p.id]); else pick.packets.has(p.id) ? pick.packets.delete(p.id) : pick.packets.add(p.id); redraw(); })))) : h('p', { class:'hint err', style:'margin-bottom:.8rem' }, 'Add a packet on the Packets screen first.'),
+    topics.length > 1 && topicChips(topics, pick.cats, (v)=>{ pick.cats = v; redraw(); }),
     seen > 0 && h('p', { class:'hint', style:'margin-bottom:.8rem' }, `You have already answered ${plural(seen, 'question')} here, which gives you an edge. An unplayed packet is fairer.`),
     h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim && !boss ? [] : [['bonus', boss ? 'Bossups only' : 'Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })),
       field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), s.cfg.format, (v)=>cfg({ format: v })))),
@@ -309,7 +312,7 @@ function hostSetup(s, cfg, scrim){
       check('Shuffle the order', prefs.shuffle, (v)=>savePrefs({ shuffle: v })),
       !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })),
       (!scrim || boss) && check('Read the bonus even when the toss-up is missed', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v }))),
-    h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint', style:'flex:1;min-width:200px' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(chosen.map(packetName).join(', '), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
+    h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint', style:'flex:1;min-width:200px' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(withTopics(chosen.length > 3 ? plural(chosen.length, 'packet') : chosen.map(packetName).join(', '), cats), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
 }
 function chatForm(s, draft){
   const me = s.players.find(p=>p.pid === s.you) || {}, i = h('input', { type:'text', id:'chatText', maxlength: 300, value: draft || '', 'aria-label':'Message', placeholder: s.m ? 'Message your team' : 'Message everyone' });

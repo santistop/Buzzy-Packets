@@ -48,6 +48,21 @@ document.addEventListener('keydown', (e)=>{
   else if (e.key === 'Tab') closeMenu();
 }, true);
 const chip = (label, on, onclick, title)=> h('button', { type:'button', class:'chip', 'aria-pressed': String(!!on), onclick, title }, label);
+// Topic buttons. picked = null means every topic; the first tap narrows to one, more taps add to it.
+function topicChips(all, picked, onPick){
+  const now = pickedTopics(all, picked);
+  return h('div', { class:'field' }, h('p', { class:'label' }, 'Topics'), h('div', { class:'chips', role:'group', 'aria-label':'Topics' }, chip('All topics', !now, ()=>onPick(null)),
+    all.map(c=>chip(c, !!now && now.has(c), ()=>{ const s = new Set(now || []); s.has(c) ? s.delete(c) : s.add(c); onPick(s.size && s.size < all.length ? s : null); }))));
+}
+// Only the picked topics these questions have. None of them present counts as every topic.
+function pickedTopics(all, picked){ const s = new Set(all.filter(c=>picked && picked.has(c))); return s.size && s.size < all.length ? s : null; }
+// Keeps the picked topics. A question with no topic label stays with its partner if that one is picked.
+function setsForTopics(sets, picked){
+  if (!picked) return sets;
+  return sets.map(s=>{ const all = [s.tossup, ...s.bonuses].filter(Boolean), hit = all.some(q=>picked.has(q.category)), ok = (q)=>q && hit && (picked.has(q.category) || q.category === 'Uncategorized');
+    return { ...s, tossup: ok(s.tossup) ? s.tossup : null, bonuses: s.bonuses.filter(ok) }; }).filter(s=>s.tossup || s.bonuses.length);
+}
+const withTopics = (title, picked)=> picked ? `${title} (${[...picked].join(', ')})` : title;
 let fieldSeq = 0;
 function field(label, input, hint){
   const id = input.id || (input.id = 'f' + (++fieldSeq));

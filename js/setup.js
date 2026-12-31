@@ -22,8 +22,7 @@ RENDER.setup = function(src){
         field('Play', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'],['bonus','Bonuses only']], prefs.kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })),
         field('Include', select([['all','All questions'],['miss','Ones I last missed'],['new','Ones I haven\'t tried'],['flag','Flagged questions']], G.only, (v)=>{ G.only = v; redraw(); }))),
       h('div', { class:'grid2' }, field('How many (0 for all)', numberInput(G.count, 0, 999, (v)=>{ G.count = v; redraw(); }))),
-      cats.length > 1 && h('div', { class:'field' }, h('div', { class:'chips', role:'group', 'aria-label':'Topics' }, cats.map(c=>chip(c, !G.cats || G.cats.has(c), ()=>{
-        G.cats = G.cats || new Set(cats); G.cats.has(c) ? G.cats.delete(c) : G.cats.add(c); if (!G.cats.size || G.cats.size === cats.length) G.cats = null; redraw(); })))),
+      cats.length > 1 && topicChips(cats, G.cats, (v)=>{ G.cats = v; redraw(); }),
       check('Shuffle the order', prefs.shuffle, (v)=>{ savePrefs({ shuffle: v }); }),
       blank > 0 && h('p', { class:'hint' }, `${plural(blank, 'question')} with no answer will be left out.`)),
     h('section', { class:'card' }, h('h2', {}, 'Match'),
@@ -37,7 +36,7 @@ RENDER.setup = function(src){
       h('p', { class:'hint' }, 'Timers, points and the reading voice are in ', btn('Settings', ()=>go('settings'), 'text'), '.')),
     duo && h('section', { class:'card' }, h('h2', {}, 'Phone buzzers'), h('div', { id:'buzzerCard' })),
     h('div', { class:'actions spread', style:'margin-top:1.4rem' }, h('p', { class:'hint', id:'setupCount' }, total ? `${plural(total, 'question')} ready` : 'No questions match these choices.'),
-      btn('Start match', ()=>startMatch(G.src.title, chooseSets(true)), 'primary', { id:'startMatchBtn', disabled: !total }))));
+      btn('Start match', ()=>startMatch(withTopics(G.src.title, G.cats), chooseSets(true)), 'primary', { id:'startMatchBtn', disabled: !total }))));
   if (duo) drawBuzzerCard();
 };
 function sourceQuestions(){
@@ -50,7 +49,7 @@ function chooseSets(final){
   const alone = (q)=> q.kind === 'BONUS' ? { tossup: null, bonuses: [q] } : { tossup: q, bonuses: [] };
   let sets;
   if (queue) sets = sourceQuestions().filter(ok).map(alone);
-  else if (prefs.kinds === 'pairs') sets = G.src.packets.flatMap(p=>buildSets(p.questions.filter(ok))).filter(s=>[s.tossup, ...s.bonuses].some(q=>q && want(q)));
+  else if (prefs.kinds === 'pairs') sets = setsForTopics(G.src.packets.flatMap(p=>buildSets(p.questions.filter(q=>q.answer))), G.cats).filter(s=>[s.tossup, ...s.bonuses].some(q=>q && want(q)));
   else sets = sourceQuestions().filter(q=>ok(q) && want(q) && (q.kind === 'BONUS') === (prefs.kinds === 'bonus')).map(alone);
   if (final && prefs.shuffle) sets = shuffled(sets);
   return G.count ? sets.slice(0, G.count) : sets;
