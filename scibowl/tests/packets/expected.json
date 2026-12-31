@@ -1,0 +1,16 @@
+{
+ "de5.txt": {
+  "questions": 46,
+  "sets": 23,
+  "cats": {
+   "Physics": 8,
+   "Mathematics": 8,
+   "Earth and Space": 8,
+   "Biology": 8,
+   "Chemistry": 8,
+   "Energy": 6
+  },
+  "issues": [],
+  "warnings": []
+ }
+}

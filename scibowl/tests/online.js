@@ -1,0 +1,82 @@
+// Run with: node tests/online.js   Checks answer matching and the online referee.
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
+for (const f of ['richtext','parser','answers','referee']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
+vm.runInContext('this.Referee = Referee; this.checkAnswer = checkAnswer; this.liveSegments = liveSegments; this.buildSets = buildSets;', ctx);
+const { Referee, checkAnswer, liveSegments } = ctx;
+let bad = 0, n = 0; const ok = (name, got, want = true)=>{ n++; if (JSON.stringify(got) !== JSON.stringify(want)){ bad++; console.log('FAIL', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } };
+const sleep = (ms)=>new Promise(r=>setTimeout(r, ms));
+
+[['Free radical (ACCEPT: radical)','radical',1],['Free radical (ACCEPT: radical)','a free radical',1],['X) It decreases','x',1],['X) It decreases','It decreases',1],['X) It decreases','x it decreases',1],['X) It decreases','x) it increases',0],['X) It decreases','w it decreases',0],['X) It decreases','y',0],
+ ['1/36','1/36',1],['0.5','1/2',1],['560','560.0',1],['560','56',0],['2, 4, 1, 3','2413',0],['2, 4, 1, 3','2 4 1 3',1],['1 and 2','1, 2',1],['ethane','ethene',0],['Slip face','the slip face',1],['Cahn-Ingold-Prelog priority rules','cahn ingold prelog priority rules',1],
+ ['H_{2}SO_{4}','h2so4',1],['6.98 x 10^{23}','6.98 x 10^23',1],['6.98 x 10^{23}','6.98x10^23',1],['10^{23}','1023',0],['Ca^{2+}','ca2+',1],['2^{10}','2^10',1],['Mitosis (DO NOT ACCEPT: meiosis)','meiosis',0],['2,500','2500',1],['-5','5',0],['Bohr (or Niels Bohr)','bohr',1],['Jerk','',0],['A','a',1],['X) 1','1',1],['Z) 16','16',1],['W) Vitamin C','vitamin c',1]
+].forEach(([a, g, w])=>ok(`"${g}" for "${a}"`, checkAnswer({ answer: a }, g), !!w));
+
+const segs = liveSegments('One is here. Which is it?\nW) one\nX) two words');
+ok('segments keep the whole question', segs.map(s=>s.text).join(''), 'One is here. Which is it?\nW) one\nX) two words');
+ok('segments speak letters', segs.slice(2).map(s=>s.spoken), ['w, one','x, two words']);
+
+const Q = (n, kind, answer)=>({ uid: kind + n, n: '' + n, round: 1, kind, category:'Physics', type:'Short Answer', question:`What is number ${n}? Say it now please.`, answer });
+const sets = (k)=>Array.from({ length: k }, (_, i)=>({ tossup: Q(i+1,'TOSS-UP','right'), bonuses:[Q(i+1,'BONUS','bonus')] }));
+// Fake players who "hear" each piece instantly unless told not to.
+function room(mode, seats, cfg = {}){
+  const P = {}, log = {};
+  const r = new Referee({ code:'T', hostId: Object.keys(seats)[0], send: (pid, msg)=>{ (log[pid] = log[pid] || []).push(msg); if (msg.t === 'state') P[pid] = msg; if (msg.t === 'final') log.final = msg.m; if (msg.t === 'seg' && !r.hold) setTimeout(()=>r.recv(pid, { t:'segDone', qk: msg.qk, i: msg.i }), 1); } });
+  r.configure({ mode, cfg: { typeSecs: 1, toss: 1, bonus: 1, ...cfg } });
+  Object.entries(seats).forEach(([pid, seat])=>r.join(pid, pid, seat));
+  const act = (pid, t, x = {})=>r.recv(pid, { t, qk: r.R.m && r.R.m.qk, ...x });
+  const until = async (f, what)=>{ for (let i = 0; i < 400; i++){ if (f(r.R.m)) return; await sleep(10); } bad++; console.log('FAIL timed out waiting for', what, r.R.m && r.R.m.phase); };
+  const phase = (p)=>until(m=>m && m.phase === p, p);
+  return { r, P, log, act, until, phase, m: ()=>r.R.m };
+}
+(async()=>{
+  { // scrimmage: neg, re-read, double interrupt, bonus ownership
+    const g = room('scrimmage', { a1:'A', a2:'A', b1:'B', b2:'B' });
+    ok('starts', g.r.start('T', sets(4)), ''); g.r.hold = true; await g.phase('reading'); await sleep(20);
+    ok('answer never sent early', JSON.stringify(g.log).includes('right'), false);
+    g.act('a2','buzz',{ heard: 2 }); await g.phase('answering'); ok('only the buzzer answers', [g.P.a2.m.canAnswer, g.P.a1.m.canAnswer, g.P.b1.m.canAnswer], [true,false,false]);
+    g.act('b1','chat',{ to:'team', text:'psst' }); ok('no conferring on toss-ups', g.log.b2.some(x=>x.t === 'chat'), false);
+    g.act('a1','answer',{ text:'right' }); ok('others cannot answer', g.m().phase, 'answering');
+    g.act('a2','answer',{ text:'nope' }); ok('neg gives 4 and re-reads', [g.m().scoreB, g.m().phase], [4,'reading']);
+    ok('no answer leaked after a miss', JSON.stringify(g.log).includes('right'), false);
+    g.act('a1','buzz',{ heard: 1 }); await sleep(120); ok('teammate of a neg is locked out', g.m().phase, 'reading');
+    g.act('b2','buzz',{ heard: 3 }); await g.phase('answering'); g.act('b2','answer',{ text:'wrong too' });
+    ok('double interrupt', [g.m().scoreA, g.m().scoreB, g.m().phase], [4,4,'revealed']);
+    ok('who may overrule', [g.P.a1.m.attempts[1].canRule, g.P.a2.m.attempts[1].canRule, g.P.b1.m.attempts[1].canRule, g.P.b1.m.attempts[0].canRule], [true,false,false,true]);
+    g.act('b1','rule',{ i: 0, ok: true }); ok('overrule rolls back what followed', [g.m().scoreA, g.m().scoreB, g.r.entry().attempts.length, g.m().bonusTeam], [4,0,1,'A']);
+    ['a1','a2','b1'].forEach(p=>g.act(p,'ready')); ok('waits for everyone', g.m().stage, 'toss'); g.act('b2','ready'); ok('goes to bonus', g.m().stage, 'bonus');
+    await sleep(20); ok('captain answers the bonus', [g.P.a1.m.canAnswer, g.P.a2.m.canAnswer, g.P.b1.m.canAnswer], [true,false,false]);
+    g.act('a2','chat',{ to:'team', text:'it is x' }); ok('team chat stays in the team', [g.log.a1.some(x=>x.t === 'chat'), g.log.b1.some(x=>x.t === 'chat')], [true,false]);
+    g.r.leave('a1'); ok('captaincy passes on', g.P.a2.m.canAnswer, true);
+    g.act('a2','answer',{ text:'Bonus.' }); ok('bonus points', g.m().scoreA, 14);
+    g.r.join('a1','a1'); ok('rejoins the same seat', g.P.a1.players.find(p=>p.pid === 'a1').seat, 'A');
+    g.act('b1','next'); ok('only the host can skip ahead', g.m().phase, 'revealed'); g.act('a1','next'); ok('next toss-up', [g.m().setIdx, g.m().stage], [1,'toss']);
+    // simultaneous buzz: the earlier press wins although it arrives second
+    await sleep(20); const t = Date.now(); g.act('a1','buzz',{ at: t, rtt: 20, heard: 1 }); g.act('b1','buzz',{ at: t - 25, rtt: 80, heard: 1 }); await g.phase('answering'); ok('earlier press wins', g.m().buzz.pid, 'b1');
+    g.r.leave('b1'); ok('leaving while answering counts as a miss', [g.r.entry().attempts[0].outcome, g.m().scoreA], ['neg',18]);
+    g.r.hold = false; g.act('a1','end'); const f = g.log.final; ok('unheard questions stay secret', [f.qs['TOSS-UP3'].question, f.qs['TOSS-UP3'].answer], ['','']); ok('final has scores', [f.scoreA, f.scoreB], [18,0]); g.r.destroy();
+  }
+  { // timing: no answer, late buzz, timeouts
+    const g = room('scrimmage', { a1:'A', b1:'B' }); g.r.start('T', sets(3)); await g.phase('live'); g.act('b1','buzz',{ done: true }); await g.phase('answering'); await g.phase('live'); ok('no typed answer is wrong, not a neg', [g.r.entry().attempts[0].outcome, g.m().scoreA], ['wrong',0]);
+    await g.phase('revealed'); ok('nobody else answers', g.r.entry().attempts.length, 1); g.act('a1','next'); ok('no bonus after a miss', g.m().setIdx, 1);
+    await g.phase('live'); g.act('a1','buzz',{ done: true }); await g.phase('answering'); g.act('a1','answer',{ text:'right' }); g.act('a1','next'); await g.phase('live'); await g.phase('revealed'); ok('bonus times out', [g.m().stage, g.r.entry().attempts.length, g.m().scoreA], ['bonus',0,4]); g.r.destroy();
+  }
+  { // team practice: teammates keep going, every bonus is read
+    const g = room('practice', { a:'A', b:'A', c:'A', d:'A' }); g.r.start('T', sets(2)); await g.phase('live');
+    g.act('a','buzz',{ done: true }); await g.phase('answering'); g.act('a','answer',{ text:'no' }); ok('teammates can still buzz', [g.P.a.m.canBuzz, g.P.b.m.canBuzz], [false,true]);
+    g.act('b','buzz',{ done: true }); await g.phase('answering'); g.act('b','answer',{ text:'right' }); ok('practice score', g.m().scoreA, 4); g.act('a','next'); ok('bonus', g.m().stage, 'bonus'); g.r.destroy();
+  }
+  { // spoken answers with a moderator, a slow device, a game clock and a reload
+    const g = room('scrimmage', { a:'A', b:'B' }, { answers:'spoken' }); ok('spoken scrimmage needs a moderator', /moderator/.test(g.r.whyNot()));
+    g.r.join('m','m','mod'); g.r.configure({ cfg: { format:'regional' } }); g.r.start('T', sets(4)); await g.phase('live'); ok('moderator sees the answer, players do not', [g.P.m.m.q.answer, g.P.a.m.q.answer], ['right', undefined]);
+    g.act('a','buzz',{ done: true }); await g.phase('answering'); g.act('a','said'); g.act('a','judge',{ ok: true }); ok('players cannot judge themselves', g.m().phase, 'judging'); g.act('m','judge',{ ok: true }); ok('moderator judges', g.m().scoreA, 4);
+    g.m().clock.left = 0; await sleep(300); g.act('m','next'); await g.phase('reading'); g.act('a','skip'); g.act('m','next'); ok('halftime after the set', g.m().phase, 'break'); g.act('m','half'); ok('second half', [g.m().clock.half, g.m().setIdx], [2,1]);
+    await g.phase('live'); const saved = g.r.save(); g.r.destroy();
+    const h = room('scrimmage', { a:'A' }); h.r.restore(saved); h.r.join('a','a'); h.r.join('b','b'); h.r.join('m','m'); ok('paused after a host reload', h.P.b.paused, true); h.r.resume(); ok('same question is read again', [h.m().setIdx, h.m().phase, h.m().scoreA], [1,'reading',4]); h.r.destroy();
+  }
+  { // seats
+    const g = room('scrimmage', { a:'A' }); for (let i = 0; i < 6; i++) g.r.join('p' + i, 'Sam', 'A'); ok('five per team, fifth on the bench', [g.r.team('A').length, g.r.team('A').filter(p=>p.bench).length], [5,1]); ok('names are made unique', new Set(g.r.list().map(p=>p.name)).size, 7);
+    g.r.recv('p0', { t:'config', mode:'practice' }); ok('only the host changes settings', g.r.R.mode, 'scrimmage'); g.r.destroy();
+  }
+  console.log(bad ? `${bad} of ${n} online checks failed` : `All ${n} online checks passed`); process.exit(bad ? 1 : 0);
+})();

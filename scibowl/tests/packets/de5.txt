@@ -1,0 +1,159 @@
+DE5 23 toss-up and bonus pairs
+TOSS -U P
+1) Physics -- Short Answer What is the name for the rate of change of acceleration with respect to time?
+ANSWER: Jerk
+BONUS
+1) Physics -- Short Answer A 70-kilogram person stands on a scale in an elevator accelerating downward at 2 meters per second squared. Using 10 meters per second squared for gravity, what does the scale read in newtons?
+ANSWER: 560
+TOSS -U P
+2) Math -- Short Answer What is the derivative of x to the x power, evaluated at x equals e? Give your answer in terms of e.
+ANSWER: 2e^e
+BONUS
+2) Math -- Short Answer How many diagonals of a regular octagon have different lengths from one another, that is, how many distinct diagonal lengths are there?
+ANSWER: 3
+TOSS -U P
+3) Earth and Space -- Short Answer What name is given to the steep face on the downwind side of a sand dune?
+ANSWER: Slip face
+BONUS
+3) Earth and Space -- Short Answer A distant galaxy has a redshift of 2. By what factor was the universe's volume smaller when the observed light was emitted?
+ANSWER: 27
+TOSS -U P
+4) Biology -- Short Answer What name is given to the specialized chromosomal region where the two sister chromatids are most closely joined and where kinetochores assemble?
+ANSWER: Centromere
+BONUS
+4) Biology -- Short Answer An enzyme follows Michaelis-Menten kinetics with a Michaelis constant of 2 millimolar. At what substrate concentration, in millimolar, does the reaction run at 80 percent of its maximum velocity?
+ANSWER: 8
+TOSS -U P
+5) Chemistry -- Short Answer What name is given to a species, such as a methyl group with seven valence electrons, that has an unpaired electron?
+ANSWER: Free radical (ACCEPT: radical)
+BONUS
+5) Chemistry -- Short Answer What mass of calcium carbonate, in grams, reacts completely with 200 milliliters of 0.50 molar hydrochloric acid? Use a molar mass of 100 grams per mole for calcium carbonate.
+ANSWER: 5
+TOSS -U P
+6) Energy -- Short Answer Computer scientists at Argonne National Laboratory are using a circuit that adds two bits but has no carry input. What is this circuit called?
+ANSWER: Half adder
+BONUS
+6) Energy -- Multiple Choice Engineers at Sandia National Laboratories are studying photovoltaic cells. Which of the following best describes what happens to a silicon cell's open-circuit voltage as its temperature rises?
+W) It increases X) It decreases Y) It stays exactly constant Z) It reverses sign
+ANSWER: X) It decreases
+TOSS -U P
+7) Physics -- Multiple Choice Which of the following optical elements always produces an upright, reduced, virtual image of a real object?
+W) Concave mirror X) Convex mirror Y) Converging lens Z) Plane mirror
+ANSWER: X) Convex mirror
+BONUS
+7) Physics -- Multiple Choice The distance between two point charges is halved and one charge is doubled. Which of the following is the factor by which the force changes?
+W) 2 X) 4 Y) 8 Z) 16
+ANSWER: Y) 8
+TOSS -U P
+8) Math -- Multiple Choice Which of the following is the value of the limit, as n approaches infinity, of the nth root of n?
+W) 0 X) 1 Y) e Z) Infinity
+ANSWER: X) 1
+BONUS
+8) Math -- Short Answer Three fair dice are rolled. What is the probability that the sum of the faces is 5? Give your answer as a fraction.
+ANSWER: 1/36
+TOSS -U P
+9) Earth and Space -- Multiple Choice Which of the following fault types is most typical of continental rifting?
+W) Normal X) Reverse Y) Thrust Z) Strike-slip
+ANSWER: W) Normal
+BONUS
+9) Earth and Space -- Short Answer Identify all of the following three statements that are true of La Niña conditions:
+1) Trade winds over the Pacific strengthen 2) Indonesia and Australia tend to receive more rain 3) The eastern Pacific cold tongue weakens
+ANSWER: 1 and 2
+TOSS -U P
+10) Biology -- Multiple Choice Which of the following is the hormone that most directly triggers ovulation in humans?
+W) Follicle-stimulating hormone X) Luteinizing hormone Y) Progesterone Z) Prolactin
+ANSWER: X) Luteinizing hormone
+BONUS
+10) Biology -- Short Answer Identify all of the following three statements that are true of prokaryotic transcription and translation:
+1) Translation can begin before transcription ends 2) Sigma factor helps RNA polymerase recognize promoters 3) Introns are routinely removed by spliceosomes
+ANSWER: 1 and 2
+TOSS -U P
+11) Chemistry -- Multiple Choice Which of the following elements has the largest third ionization energy?
+W) Sodium X) Magnesium Y) Aluminum Z) Silicon
+ANSWER: X) Magnesium
+BONUS
+11) Chemistry -- Multiple Choice Which of the following alkyl halides reacts fastest by the SN1 mechanism?
+W) Methyl bromide X) Ethyl bromide Y) Isopropyl bromide Z) tert-Butyl bromide
+ANSWER: Z) tert-Butyl bromide
+TOSS -U P
+12) Energy -- Short Answer Scientists at Lawrence Livermore National Laboratory are labeling a full binary tree. If every internal node has two children and there are 40 internal nodes, how many leaves does the tree have?
+ANSWER: 41
+BONUS
+12) Energy -- Short Answer Researchers at Idaho National Laboratory are studying fission. If each fission releases 200 MeV and 1 MeV is 1.6 times 10 to the negative 13th joules, how many fissions per second produce 3.2 gigawatts of thermal power? Answer in scientific notation.
+ANSWER: 1 × 10²⁰
+TOSS -U P
+13) Physics -- Short Answer What name is given to a set of orbitals of equal energy, such as the three 2p orbitals?
+ANSWER: Degenerate orbitals
+BONUS
+13) Physics -- Short Answer A hydrogen-like helium ion has its electron in the ground state. Using a hydrogen ground state energy of -13.6 electron volts, how many electron volts are needed to ionize it?
+ANSWER: 54.4
+TOSS -U P
+14) Math -- Short Answer What are the last two digits of 7 raised to the 2027th power?
+ANSWER: 43
+BONUS
+14) Math -- Short Answer The region bounded by y equals x squared and y equals 4 is divided into two parts of equal area by the line y equals k. What is k?
+ANSWER: ∛16 (ACCEPT: 2 ∛2, 4^(2/3))
+TOSS -U P
+15) Earth and Space -- Short Answer What term describes the lowest point of a stream's erosion, below which it cannot cut?
+ANSWER: Base level
+BONUS
+15) Earth and Space -- Short Answer Two stars have the same surface temperature. Star A is 10,000 times more luminous than star B. How many times larger is star A's radius?
+ANSWER: 100
+TOSS -U P
+16) Biology -- Multiple Choice Which of the following protein fibers of the cytoskeleton has the largest diameter?
+W) Microfilaments X) Intermediate filaments Y) Microtubules Z) Myofilaments of actin
+ANSWER: Y) Microtubules
+BONUS
+16) Biology -- Multiple Choice Which of the following would be expected in a plant mutant that cannot make any functional gibberellin?
+W) Dwarfism X) Premature fruit ripening Y) Constant stomatal closure Z) Excessive stem elongation
+ANSWER: W) Dwarfism
+TOSS -U P
+17) Chemistry -- Short Answer What is the molecular geometry of chlorine trifluoride?
+ANSWER: T-shaped
+BONUS
+17) Chemistry -- Short Answer For the reaction 2A plus B forming products, the rate is second order in A and first order in B. If the concentration of A is tripled and that of B is halved, by what factor does the rate change?
+ANSWER: 4.5
+TOSS -U P
+18) Energy -- Short Answer Computer scientists at Lawrence Berkeley National Laboratory are comparing memory in a processor. Identify all of the following three statements that are true:
+1) Registers are faster to access than main memory 2) A cache exploits locality of reference 3) Dynamic RAM keeps its data without power
+ANSWER: 1 and 2
+BONUS
+18) Energy -- Multiple Choice Researchers at Ames National Laboratory are recovering materials for wind turbine magnets. Which of the following elements is a key component of the strongest common permanent magnets?
+W) Neodymium X) Cerium Y) Yttrium Z) Lanthanum
+ANSWER: W) Neodymium
+TOSS -U P
+19) Physics -- Short Answer Identify all of the following three quantities that are conserved in a perfectly inelastic collision between two isolated objects:
+1) Total momentum 2) Total kinetic energy 3) Total energy
+ANSWER: 1 and 3
+BONUS
+19) Physics -- Short Answer A string under a tension of 80 newtons has a linear mass density of 0.05 kilograms per meter. If it is 1 meter long and fixed at both ends, what is its fundamental frequency in hertz?
+ANSWER: 20
+TOSS -U P
+20) Math -- Short Answer Identify all of the following three series that converge:
+1) The sum of 1 over n times the natural logarithm of n, from n equals 2 2) The sum of negative 1 to the n over the square root of n 3) The sum of n factorial over n to the n
+ANSWER: 2 and 3
+BONUS
+20) Math -- Short Answer What is the product of all real solutions of the absolute value of x squared minus 4x, equals 3?
+ANSWER: -9
+TOSS -U P
+21) Earth and Space -- Multiple Choice Which of the following is the main reason tidal forces from the Moon are stronger than those from the Sun?
+W) The Moon is more massive X) The Moon is much closer Y) The Moon rotates faster Z) The Sun is gaseous
+ANSWER: X) The Moon is much closer
+BONUS
+21) Earth and Space -- Short Answer By name or number, order the following three types of metamorphic rock formed from shale by increasing metamorphic grade:
+1) Schist 2) Slate 3) Gneiss
+ANSWER: 2, 1, 3
+TOSS -U P
+22) Biology -- Short Answer What name is given to the type of population growth described by dN/dt equals rN times the quantity 1 minus N over K?
+ANSWER: Logistic growth
+BONUS
+22) Biology -- Short Answer By name or number, order the following four stages of early animal embryonic development from earliest to latest:
+1) Gastrula 2) Zygote 3) Neurula 4) Blastula
+ANSWER: 2, 4, 1, 3
+TOSS -U P
+23) Chemistry -- Short Answer Identify all of the following three statements that are true of an ideal solution of two volatile liquids:
+1) The enthalpy of mixing is zero 2) The entropy of mixing is positive 3) The vapor is richer than the liquid in the less volatile component
+ANSWER: 1 and 2
+BONUS
+23) Chemistry -- Short Answer What is the name of the rule that lists organic substituents by atomic number to assign R and S configurations?
+ANSWER: Cahn-Ingold-Prelog priority rules
