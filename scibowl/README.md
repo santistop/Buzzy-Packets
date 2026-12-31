@@ -2,7 +2,7 @@
 
 **Use it on one computer:** open `buzzyapp.html`, which has the whole app in one file. `index.html` is the same app split into files; it needs the rest of the unzipped folder beside it. After editing the split files, run `node build.js` to rebuild `buzzyapp.html`.
 
-**Put it on the web (needed for phone buzzers and offline use):** upload everything in this folder to any static host. On GitHub Pages, put the files at the top of a repository and turn on Pages for that branch. When you publish an update, change `scibowl-v9` in `sw.js` to a new name.
+**Put it on the web (needed for phone buzzers and offline use):** upload everything in this folder to any static host. On GitHub Pages, put the files at the top of a repository and turn on Pages for that branch. When you publish an update, change `scibowl-v10` in `sw.js` to a new name.
 
 Saved packets and results belong to the address you open it from. Use Settings > Backup to move them, for example from the local file to the web version.
 

@@ -7,20 +7,20 @@ function buildReport(m){
   const packName = (q)=>{ const x = S.byUid.get(q.uid); return x ? packetName(x.p) : ''; };
   const ref = (q)=> [packs.size > 1 && packName(q), multiRound && `Round ${q.round}`, `${q.kind === 'BONUS' ? 'Bonus' : 'Toss-up'} ${q.n}`].filter(Boolean).join(', ');
   const outcome = (e, t)=>{ const l = e.attempts.filter(x=>x.team === t); return l.some(a=>a.outcome === 'correct') ? 'correct' : l.length ? l[0].outcome : 'none'; };
-  const name = (t)=> t === 'A' ? m.labelA : m.labelB;
-  const one = m.solo || m.practice, teams = one ? ['A'] : ['A','B'];
+  const name = (t)=> teamNameIn(m, t);
+  const one = m.solo || m.practice, teams = teamsOf(m).map(t=>t.id);
   const cell = (s)=> String(s).replace(/\|/g, '/');
   const out = [`# Science Bowl results: ${m.title}`, '',
     m.solo ? 'These are my results. Please give me an overview of my strengths and weaknesses by topic, subtopic and question type, using the question text below to spot patterns.'
            : m.practice ? 'These are the results of a live team practice. Please give an overview of the team\'s strengths and weaknesses, and of each player\'s, by topic, subtopic and question type, using the question text below to spot patterns.'
            : 'These are the results of a match. Please give an overview of each team\'s strengths and weaknesses by topic, subtopic and question type, using the question text below to spot patterns.', '',
     `- Played: ${new Date(m.startedAt).toLocaleString()}`,
-    one ? `- Score: ${m.scoreA}${m.rules.official ? `. Negs would have given an opponent ${m.gift} points` : ''}` : `- Score: ${m.labelA} ${m.scoreA}, ${m.labelB} ${m.scoreB}${m.rules.official ? ` (each neg gives the other team ${m.rules.negPts})` : ' (negs do not change the score)'}`,
+    one ? `- Score: ${teamsOf(m)[0].score}${m.rules.official ? `. Negs would have given an opponent ${m.gift} points` : ''}` : `- Score: ${teamsOf(m).map(t=>`${t.name} ${t.score}`).join(', ')}${m.rules.official ? ` (each neg gives every other team ${m.rules.negPts})` : ' (negs do not change the score)'}`,
     `- Questions completed: ${entries.length}`, `- Time to answer: ${m.rules.toss}s toss-up, ${m.rules.bonus}s bonus`,
     m.clock ? `- Format: two ${m.clock.length / 60}-minute halves` : null, '',
     '## What the results mean', '', '- **CORRECT**: answered correctly', '- **NEG**: interrupted a toss-up before it was fully read and answered wrong',
     '- **WRONG**: answered wrong after the full question, or on a bonus', `- **NO ANSWER**: ${one ? 'nobody answered' : 'did not answer (the other team may have, and only the team that won a toss-up gets its bonus)'}`,
-    m.online ? '- Typed answers were checked automatically, and players could overrule the result.' : '- Answers were judged by hand. "My answer" appears only where it was typed in.', '- Raised text is written ^{ } and lowered text _{ }.', ''];
+    m.online ? '- Typed answers were checked automatically, and the host could overrule the result.' : '- Answers were judged by hand. "My answer" appears only where it was typed in.', '- Raised text is written ^{ } and lowered text _{ }.', ''];
   const table = (heading, t, key)=>{
     const rows = new Map(), blank = ()=>[0,0,0,0,0,0,0], total = blank();
     entries.forEach(e=>{
@@ -58,9 +58,9 @@ function buildReport(m){
     if (mk.note) out.push(`- My note: ${mk.note.replace(/\s*\n\s*/g, ' ')}`);
     out.push('');
   });
-  const done = new Set(entries.map(e=>e.uid)), lastSet = entries.length ? entries[entries.length-1].setIdx : -1, skipped = [], never = [];
-  m.sets.forEach((s, i)=>[s.t, ...s.b].filter(u=>u && !done.has(u)).forEach(u=>(m.qs[u].kind === 'BONUS' && i <= lastSet ? skipped : never).push(ref(m.qs[u]))));
-  if (skipped.length || never.length) out.push('## Not heard (do not count these as misses)', '', skipped.length ? `- Bonuses not played: ${skipped.join('; ')}` : null, never.length ? `- Not reached before the match ended: ${never.join('; ')}` : null, '');
+  const done = new Set(entries.map(e=>e.uid)), lastSet = entries.length ? entries[entries.length-1].setIdx : -1, skipped = [], never = [], out_ = new Set(m.skipped || []);
+  m.sets.forEach((s, i)=>[s.t, ...s.b].filter(u=>u && !done.has(u) && !out_.has(u)).forEach(u=>(m.qs[u].kind === 'BONUS' && i <= lastSet ? skipped : never).push(ref(m.qs[u]))));
+  if (skipped.length || never.length || out_.size) out.push('## Not heard (do not count these as misses)', '', out_.size ? `- Skipped by the host: ${[...out_].map(u=>ref(m.qs[u])).join('; ')}` : null, skipped.length ? `- Bonuses not played: ${skipped.join('; ')}` : null, never.length ? `- Not reached before the match ended: ${never.join('; ')}` : null, '');
   return out.filter(x=>x !== null).join('\n');
 }
 function downloadReport(m){ download(`${slug(m.title)}-results-${stamp(m.startedAt)}.md`, buildReport(m), 'text/markdown'); }

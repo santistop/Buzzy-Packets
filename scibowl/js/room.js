@@ -23,7 +23,7 @@ class Room {
   async host(name, code, saved){
     this.isHost = true; this.name = name; this.code = code; this.conns = new Map(); this.tries = 0;
     this.ref = new Referee({ code, hostId: this.pid, send: (pid, msg)=>this.deliver(pid, msg), onSave: ()=>this.save() });
-    if (saved) this.ref.restore(saved); else this.ref.R.names.A = prefs.teamAName === 'Team A' ? 'Team 1' : prefs.teamAName;
+    if (saved) this.ref.restore(saved);
     this.openPeer(); this.ref.join(this.pid, name, 'A');
     if (!saved) this.save();
   }
@@ -122,6 +122,7 @@ class Room {
     this.warned = m && wm && wm.qk === m.qk && wm.phase === m.phase ? this.warned : false;
     if (currentScreen !== 'room') return;
     if (!!m !== !!wm || !was) go('room'); else this.draw();
+    if ($('teamsDialog')) drawTeams($('teamsDialog'), s);
   }
   onSegment(g){
     const box = $('liveText'), P = this.play;
@@ -144,7 +145,7 @@ class Room {
     if (!this.isHost){   // give these questions their own ids here, so results and review work on this device
       const map = {}, qs = {};
       Object.values(m.qs).forEach(q=>{ const u = pk + '.' + hashId(q.uid); map[q.uid] = u; qs[u] = { ...q, uid: u, packetId: pk }; });
-      m.qs = qs; m.sets.forEach(s=>{ s.t = s.t && map[s.t]; s.b = s.b.map(u=>map[u]); }); m.log.forEach(e=>{ e.uid = map[e.uid]; }); m.keepAs = pk;
+      m.qs = qs; m.sets.forEach(s=>{ s.t = s.t && map[s.t]; s.b = s.b.map(u=>map[u]); }); m.log.forEach(e=>{ e.uid = map[e.uid]; }); m.skipped = (m.skipped || []).map(u=>map[u]); m.keepAs = pk;
     }
     m.me = this.s ? (this.s.players.find(p=>p.pid === this.pid) || {}).name : this.name; m.mePid = this.pid;
     if (m.log.some(e=>e.closed) && !S.sessions.some(x=>x.id === m.id)){
@@ -189,7 +190,7 @@ async function roomEntry(code){
   root.classList.remove('live');
   const name = h('input', { type:'text', value: prefs.playerName || '', maxlength: 24, autocomplete:'nickname', placeholder:'What your teammates call you' });
   const codeIn = h('input', { type:'text', value: cleanCode(code), maxlength: 6, autocomplete:'off', autocapitalize:'characters', placeholder:'6 letters and numbers' });
-  const seat = select([['A','First team'],['B','Second team'],['mod','Moderator'],['watch','Watching']], 'A');
+  const seat = select([['play','Play'],['watch','Just watch']], 'play');
   const begin = async (fn)=>{
     const n = name.value.trim(); if (!n){ toast('Enter your name first.'); name.focus(); return; }
     savePrefs({ playerName: n }); wakeVoice();
@@ -198,10 +199,10 @@ async function roomEntry(code){
   };
   const joinIt = ()=>{ const c = cleanCode(codeIn.value); if (c.length < 6){ toast('Enter the 6-character room code.'); codeIn.focus(); return; } begin(n=>ON.join(n, c, seat.value)); };
   codeIn.addEventListener('keydown', (e)=>{ if (e.key === 'Enter') joinIt(); });
-  const joinCard = h('section', { class:'card' }, h('h2', {}, 'Join a room'), h('div', { class:'grid2' }, field('Room code', codeIn), field('Sit with', seat, 'You can move in the lobby. Team practice has one team.')), btn('Join room', joinIt, code ? 'primary' : ''));
-  const makeCard = h('section', { class:'card' }, h('h2', {}, 'Start a room'), h('p', { class:'hint', style:'margin-bottom:.8rem' }, 'You pick the packet and your browser runs the match, so keep this page open until it ends.'), btn('Create room', ()=>begin(n=>ON.host(n, newRoomCode())), code ? '' : 'primary'));
+  const joinCard = h('section', { class:'card' }, h('h2', {}, 'Join a room'), h('div', { class:'grid2' }, field('Room code', codeIn), field('Join to', seat, 'You are placed on the smallest team and can switch in the lobby.')), btn('Join room', joinIt, code ? 'primary' : ''));
+  const makeCard = h('section', { class:'card' }, h('h2', {}, 'Start a room'), h('p', { class:'hint', style:'margin-bottom:.8rem' }, 'You are the moderator, and you can play too. Your browser runs the match, so keep this page open until it ends.'), btn('Create room', ()=>begin(n=>ON.host(n, newRoomCode())), code ? '' : 'primary'));
   fill(root, h('div', { class:'page' }, h('h1', {}, 'Play online'), h('p', { class:'hint' }, 'Practice with your team or scrimmage another one. Everyone hears the same question at the same time on their own device.'),
-    rec && rec.R && Date.now() - rec.at < DAY / 2 && h('div', { class:'notice' }, h('div', {}, h('b', {}, `Your room ${rec.code} was still open`), h('p', { class:'hint' }, 'Reopen it and everyone else reconnects by themselves.')),
+    rec && rec.R && rec.R.teams && Date.now() - rec.at < DAY / 2 && h('div', { class:'notice' }, h('div', {}, h('b', {}, `Your room ${rec.code} was still open`), h('p', { class:'hint' }, 'Reopen it and everyone else reconnects by themselves.')),
       h('div', { class:'actions' }, btn('Discard', async ()=>{ await dbDel('misc','room'); roomEntry(code); }, 'quiet'), btn('Reopen room', async ()=>{ wakeVoice(); try { await peerLib(); } catch(e){ toast(e.message); return; } store.set('sbPid', rec.pid); ON = new Room(); ON.host(rec.name, rec.code, rec.R); go('room'); }, 'primary'))),
     h('div', { style:'margin-top:1.4rem' }, field('Your name', name)), code ? [joinCard, makeCard] : [makeCard, joinCard], h('div', { style:'margin-top:1.2rem' }, btn('Check my connection', connectionDialog, 'quiet'))));
 }
@@ -233,7 +234,7 @@ function linkNotice(){
 }
 function drawLobby(root, s){
   const host = s.you === s.host, focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : '', scroll = root.scrollTop;
-  if (typing({ target: document.activeElement || document.body }) && root.contains(document.activeElement) && !['chatText'].includes(focus) && document.activeElement.tagName === 'INPUT'){ clearTimeout(ON.redraw); ON.redraw = setTimeout(()=>ON && ON.draw(), 1200); updateSeats(s, host); return; }   // don't interrupt someone typing a team name
+  if (typing({ target: document.activeElement || document.body }) && root.contains(document.activeElement) && !['chatText'].includes(focus) && document.activeElement.tagName === 'INPUT'){ clearTimeout(ON.redraw); ON.redraw = setTimeout(()=>ON && ON.draw(), 1200); drawTeams($('seats'), s); return; }   // don't interrupt someone typing a team name
   const draft = $('chatText') ? $('chatText').value : '';
   const web = /^https?:$/.test(location.protocol), url = location.href.split('#')[0] + '#room=' + s.code;
   const cfg = (c)=>ON.act('config', { cfg: c }), scrim = s.mode === 'scrimmage';
@@ -242,25 +243,43 @@ function drawLobby(root, s){
       h('div', { class:'actions' }, btn(web ? 'Copy invite link' : 'Copy invite', async ()=>{ try { await navigator.clipboard.writeText(invite); toast('Copied.'); } catch(e){ dialog('Invite', h('p', { style:'overflow-wrap:anywhere' }, invite), (c)=>btn('Close', c)); } }), btn(host ? 'Close room' : 'Leave', ()=> host ? confirmBox('Close this room?', 'Everyone will be disconnected.', 'Close room', ()=>ON.leave()) : ON.leave(), 'quiet'))),
     linkNotice(),
     h('section', { class:'card' }, h('h2', {}, scrim ? 'Scrimmage' : 'Team practice'),
-      host && h('div', { class:'chips', style:'margin-bottom:.9rem' }, chip('Team practice', !scrim, ()=>ON.act('config', { mode:'practice' })), chip('Scrimmage', scrim, ()=>ON.act('config', { mode:'scrimmage' }))),
-      h('p', { class:'hint', style:'margin-bottom:.9rem' }, scrim ? 'Two teams, up to five each with four playing. Official rules: negs give 4 points, and only the team that wins a toss-up gets its bonus.' : 'Everyone is on one team and buzzes for themselves. Bonuses are answered together through the captain.'),
+      h('p', { class:'hint', style:'margin-bottom:.9rem' }, scrim ? 'Up to five players per team, with four playing at a time. A neg gives every other team 4 points, and only the team that wins a toss-up gets its bonus.' : 'Everyone is on one team and buzzes for themselves. Bonuses are answered together through the captain.' + (host ? ' Add a team to make it a scrimmage.' : '')),
       h('div', { id:'seats' })),
     host ? hostSetup(s, cfg, scrim) : h('section', { class:'card' }, h('p', { class:'hint' }, 'Waiting for the host to start. ', h('b', {}, s.cfg.answers === 'typed' ? 'Answers are typed.' : 'Answers are spoken, so be on a call together.'))),
     h('section', { class:'card' }, h('h2', {}, 'Chat'), h('div', { id:'chatLog', class:'chatlog' }), chatForm(s, draft)),
     h('div', { style:'margin-top:1rem' }, btn('Test my sound', ()=>{ wakeVoice(); say('Toss-up, Chemistry, Short Answer. Can you hear this?', { rate: s.cfg.rate, onDone: (ok)=>{ if (!ok) toast('No voice played. You will see the words instead.'); } }); }, 'quiet'))));
-  updateSeats(s, host); ON.drawChat(); root.scrollTop = scroll;
+  drawTeams($('seats'), s); ON.drawChat(); root.scrollTop = scroll;
   if (focus && $(focus)) $(focus).focus();
 }
-function updateSeats(s, host){
-  const box = $('seats'); if (!box) return;
-  const scrim = s.mode === 'scrimmage', me = s.players.find(p=>p.pid === s.you) || {}, isCap = (t)=>s.captains[t] === s.you;
-  const person = (p)=>{ const t = p.seat, can = host || isCap(t);
-    return h('li', {}, h('span', {}, p.name, p.pid === s.you ? h('span', { class:'muted' }, ' (you)') : '', s.captains[t] === p.pid && h('span', { class:'badge toss', style:'margin-left:.4rem' }, 'Captain'), p.bench && h('span', { class:'badge bonus', style:'margin-left:.4rem' }, 'Bench'), !p.online && h('span', { class:'badge warn', style:'margin-left:.4rem' }, 'Offline')),
-      h('span', { class:'actions' }, can && (t === 'A' || t === 'B') && !p.bench && s.captains[t] !== p.pid && btn('Make captain', ()=>ON.act('captain', { pid: p.pid }), 'mini'), scrim && (can || p.pid === s.you) && (t === 'A' || t === 'B') && btn(p.bench ? 'Put in' : 'Bench', ()=>ON.act('bench', { pid: p.pid }), 'mini'),
-        host && scrim && (t === 'A' || t === 'B') && btn('Switch team', ()=>ON.act('seat', { pid: p.pid, seat: t === 'A' ? 'B' : 'A' }), 'mini'))); };
-  const col = (t, title)=>{ const ps = s.players.filter(p=>p.seat === t); return h('div', { class:'seatcol ' + t }, h('h3', {}, title), h('ul', {}, ps.map(person), !ps.length && h('li', { class:'muted' }, 'Nobody yet')), me.seat !== t && btn(t === 'mod' ? 'Be moderator' : t === 'watch' ? 'Just watch' : 'Sit here', ()=>ON.act('seat', { seat: t }), 'mini')); };
-  fill(box, h('div', { class:'seatgrid' }, col('A', s.names.A), scrim && col('B', s.names.B), col('mod', 'Moderator'), col('watch', 'Watching')));
+/* Teams and who is on them. Used in the lobby, and in a dialog during a match. */
+const teamColor = (s, id)=>{ const i = s.teams.findIndex(t=>t.id === id); return i < 0 ? '' : 'tc' + i % 8; };
+function drawTeams(box, s){
+  if (!box) return;
+  const a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return;   // don't interrupt a rename
+  const host = s.you === s.host, scrim = s.mode === 'scrimmage', me = s.players.find(p=>p.pid === s.you) || {}, live = !!s.m;
+  const isTeam = (id)=>s.teams.some(t=>t.id === id), short = (n)=>n.length > 18 ? n.slice(0, 17) + '…' : n;
+  const person = (p)=>{
+    const t = p.seat, mine = p.pid === s.you, cap = s.captains[t] === s.you, on = isTeam(t);
+    const places = [...s.teams.map(x=>[x.id, short(x.name)]), ...(p.pid === s.host ? [['mod','Moderate only']] : []), ['watch','Watching']];
+    const move = h('select', { class:'mini', 'aria-label': 'Move ' + p.name, onchange: (e)=>{ const v = e.target.value; e.target.blur(); ON.act('seat', { pid: p.pid, seat: v }); } }, places.map(([v, l])=>h('option', { value: v }, l))); move.value = t;
+    return h('li', {}, h('span', {}, p.name, mine ? h('span', { class:'muted' }, ' (you)') : '', p.pid === s.host && h('span', { class:'badge host' }, 'Host'), s.captains[t] === p.pid && h('span', { class:'badge toss' }, 'Captain'), p.bench && h('span', { class:'badge bonus' }, 'Bench'), !p.online && h('span', { class:'badge warn' }, 'Offline')),
+      h('span', { class:'actions' }, (host || (mine && !live)) && move, on && !p.bench && s.captains[t] !== p.pid && (host || (cap && !live)) && btn('Make captain', ()=>ON.act('captain', { pid: p.pid }), 'mini'),
+        on && scrim && (host || (!live && (cap || mine))) && btn(p.bench ? 'Put in' : 'Bench', ()=>ON.act('bench', { pid: p.pid }), 'mini')));
+  };
+  const people = (ps)=>h('ul', {}, ps.map(person), !ps.length && h('li', { class:'muted' }, 'Nobody yet'));
+  const team = (t)=>{
+    const ps = s.players.filter(p=>p.seat === t.id);
+    const name = host ? h('input', { type:'text', class:'teamname', value: t.name, maxlength: 30, 'aria-label': 'Name of ' + t.name, onchange: (e)=>{ const v = e.target.value; e.target.blur(); ON.act('renameTeam', { id: t.id, name: v }); }, onkeydown: (e)=>{ if (e.key === 'Enter') e.target.blur(); } }) : h('h3', {}, t.name);
+    return h('div', { class:'seatcol ' + teamColor(s, t.id) }, h('div', { class:'teamhead' }, name, host && s.teams.length > 1 && btn('Delete', ()=>{
+      const go = ()=>ON.act('deleteTeam', { id: t.id }), pts = live && (s.m.teams.find(x=>x.id === t.id) || {}).score;
+      if (!ps.length && !pts) go(); else confirmBox(`Delete ${t.name}?`, s.teams.length === 2 ? 'Its players join the remaining team, and the room becomes a team practice.' : 'Its players move to Watching. You can put them on another team.', 'Delete team', go); }, 'mini', { 'aria-label': 'Delete ' + t.name })),
+      people(ps), !live && me.seat !== t.id && btn('Sit here', ()=>ON.act('seat', { seat: t.id }), 'mini'));
+  };
+  const rest = s.players.filter(p=>!isTeam(p.seat));
+  fill(box, h('div', { class:'seatgrid' }, s.teams.map(team), rest.length > 0 && h('div', { class:'seatcol' }, h('div', { class:'teamhead' }, h('h3', {}, 'Not playing')), h('ul', {}, rest.map(p=>{ const li = person(p); if (p.seat === 'mod') li.firstChild.append(h('span', { class:'badge toss' }, 'Moderating')); return li; })))),
+    host && h('div', { class:'actions', style:'margin-top:1rem' }, btn('Add team', ()=>ON.act('addTeam'), '', { disabled: s.teams.length >= MAX_TEAMS }), !live && h('p', { class:'hint' }, me.seat === 'mod' ? 'You are moderating without playing, so you see each answer as it is read.' : 'You are the moderator and playing, so answers stay hidden from you too. Choose "Moderate only" to see them.')));
 }
+function teamsDialog(){ const body = h('div', { id:'teamsDialog' }); dialog('Teams', body, (close)=>btn('Done', close, 'primary'), true); drawTeams(body, ON.s); }
 function hostSetup(s, cfg, scrim){
   if (!pick.packets.size && S.packets.length) pick.packets.add(S.packets[0].id);
   const chosen = S.packets.filter(p=>pick.packets.has(p.id)), kinds = scrim && prefs.kinds === 'bonus' ? 'pairs' : prefs.kinds;
@@ -269,46 +288,43 @@ function hostSetup(s, cfg, scrim){
     sets = sets.map(x=>({ tossup: x.tossup && { ...x.tossup, packetId: x.tossup.uid.split('.')[0] }, bonuses: x.bonuses.map(b=>({ ...b, packetId: b.uid.split('.')[0] })) }));
     if (prefs.shuffle) sets = shuffled(sets); return pick.count ? sets.slice(0, pick.count) : sets; };
   const total = make().length, redraw = ()=>ON.draw(), seen = chosen.flatMap(p=>p.questions).filter(q=>statusOf(q.uid)).length;
-  const teamName = (t)=>h('input', { type:'text', id:'team' + t, value: s.names[t], maxlength: 30, onchange: (e)=>ON.act('config', { names: { [t]: e.target.value } }) });
   return h('section', { class:'card' }, h('h2', {}, 'Match setup'),
     S.packets.length ? h('div', { class:'field' }, h('div', { class:'chips', role:'group', 'aria-label':'Packets' }, S.packets.map(p=>chip(packetName(p), pick.packets.has(p.id), ()=>{ pick.packets.has(p.id) ? pick.packets.delete(p.id) : pick.packets.add(p.id); redraw(); })))) : h('p', { class:'hint err', style:'margin-bottom:.8rem' }, 'Add a packet on the Packets screen first.'),
     seen > 0 && h('p', { class:'hint', style:'margin-bottom:.8rem' }, `You have already answered ${plural(seen, 'question')} here, which gives you an edge. An unplayed packet is fairer.`),
     h('div', { class:'grid2' }, field('Questions', select([['pairs','Toss-ups with bonuses'],['toss','Toss-ups only'], ...(scrim ? [] : [['bonus','Bonuses only']])], kinds, (v)=>{ savePrefs({ kinds: v }); redraw(); })), field('How many sets (0 for all)', numberInput(pick.count, 0, 999, (v)=>{ pick.count = v; setTimeout(redraw); })),
       field('Format', select(Object.entries(FORMATS).map(([k, v])=>[k, v[0]]), s.cfg.format, (v)=>cfg({ format: v }))),
-      field('Answers', select([['typed','Typed, checked automatically'],['spoken','Spoken on a call, judged by a person']], s.cfg.answers, (v)=>cfg({ answers: v })), s.cfg.answers === 'typed' ? 'Anything marked wrong unfairly can be overruled once the answer is shown.' : scrim ? 'A moderator is required, so nobody playing sees answers.' : 'Say it out loud, then mark yourself.'),
-      s.cfg.answers === 'typed' && field('Seconds to type after a buzz', numberInput(s.cfg.typeSecs, 3, 60, (v)=>cfg({ typeSecs: v }))), field('Reading speed for everyone', numberInput(s.cfg.rate, 0.5, 2, (v)=>cfg({ rate: v }), 0.05)),
-      field(scrim ? 'First team name' : 'Team name', teamName('A')), scrim && field('Second team name', teamName('B'))),
+      field('Answers', select([['typed','Typed, checked automatically'],['spoken','Spoken on a call, judged by a person']], s.cfg.answers, (v)=>cfg({ answers: v })), s.cfg.answers === 'typed' ? scrim ? 'You can overrule the result once the answer is shown.' : 'Anyone can overrule the result once the answer is shown.' : scrim ? 'You judge each answer, so choose "Moderate only" for yourself above.' : 'Say it out loud, then mark yourself.'),
+      s.cfg.answers === 'typed' && field('Seconds to type after a buzz', numberInput(s.cfg.typeSecs, 3, 60, (v)=>cfg({ typeSecs: v }))), field('Reading speed for everyone', numberInput(s.cfg.rate, 0.5, 2, (v)=>cfg({ rate: v }), 0.05))),
     check('Shuffle the order', prefs.shuffle, (v)=>savePrefs({ shuffle: v })),
     !scrim && check('Let teammates keep trying after a miss', s.cfg.keepGoing, (v)=>cfg({ keepGoing: v })), !scrim && check('Always read the bonus', s.cfg.everyBonus, (v)=>cfg({ everyBonus: v })),
-    h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(chosen.map(packetName).join(', '), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
+    h('div', { class:'actions spread', style:'margin-top:1rem' }, h('p', { class:'hint', style:'flex:1;min-width:200px' }, s.whyNot || `${plural(total, 'set')} ready`), btn('Start match', ()=>{ const why = ON.ref.start(chosen.map(packetName).join(', '), make()); if (why) toast(why); }, 'primary', { id:'startOnline', disabled: !!s.whyNot || !total })));
 }
 function chatForm(s, draft){
   const me = s.players.find(p=>p.pid === s.you) || {}, i = h('input', { type:'text', id:'chatText', maxlength: 300, value: draft || '', 'aria-label':'Message', placeholder: s.m ? 'Message your team' : 'Message everyone' });
   const send = (to)=>{ if (!i.value.trim()) return; ON.act('chat', { to, text: i.value }); i.value = ''; };
-  i.addEventListener('keydown', (e)=>{ if (e.key === 'Enter'){ e.preventDefault(); send(s.m && me.seat !== 'watch' ? 'team' : 'all'); } if (e.key === 'Escape') i.blur(); });
-  return h('div', { class:'chatrow' }, i, s.m && me.seat !== 'watch' && btn('Team', ()=>send('team'), 'mini'), btn(s.m ? 'All' : 'Send', ()=>send('all'), 'mini'));
+  i.addEventListener('keydown', (e)=>{ if (e.key === 'Enter'){ e.preventDefault(); send(s.m && s.teams.some(t=>t.id === me.seat) ? 'team' : 'all'); } if (e.key === 'Escape') i.blur(); });
+  return h('div', { class:'chatrow' }, i, s.m && s.teams.some(t=>t.id === me.seat) && btn('Team', ()=>send('team'), 'mini'), btn(s.m ? 'All' : 'Send', ()=>send('all'), 'mini'));
 }
 
 /* ---------- live match ---------- */
 function drawLive(root, s){
   const m = s.m;
   if (!$('liveText')){
-    fill(root, h('div', { class:'scoreboard' }, h('div', { class:'team-panel a', id:'livePA' }, h('div', { class:'tname', id:'liveNA' }), h('div', { class:'tscore', id:'liveSA' })),
-        h('div', { class:'center-panel' }, h('div', { class:'num muted', id:'liveAt', style:'font-size:.8rem' }), h('div', { class:'timer-num', id:'liveTimer', role:'timer' }), h('div', { class:'timer-bar' }, h('div', { class:'timer-fill', id:'liveBar' })), h('div', { class:'clock', id:'liveClock' })),
-        h('div', { class:'team-panel b', id:'livePB' }, h('div', { class:'tname', id:'liveNB' }), h('div', { class:'tscore', id:'liveSB' }))),
-      h('div', { class:'stage-meta', id:'liveMeta' }),
-      h('div', { class:'livebody' }, h('div', { class:'livemain' }, h('div', { class:'stage' }, h('div', { id:'liveNotice' }), h('div', { class:'qtext', id:'liveText' }), h('div', { class:'buzz-flag', id:'liveFlag', hidden: true }), h('div', { id:'liveResult', class:'liveresult' })), h('div', { class:'controls', id:'liveControls' })),
-        h('aside', { class:'liveside' }, h('div', { id:'livePeople', class:'livepeople' }), h('div', { id:'chatLog', class:'chatlog', 'aria-live':'polite' }), chatForm(s))));
+    fill(root, h('div', { class:'livebody' },
+      h('aside', { class:'livescores', id:'liveScores', 'aria-label':'Scores' }),
+      h('div', { class:'livemain' },
+        h('div', { class:'livetop' }, h('div', { class:'num muted', id:'liveAt' }), h('div', { class:'clock', id:'liveClock' }), h('div', { class:'livetimer' }, h('div', { class:'timer-bar' }, h('div', { class:'timer-fill', id:'liveBar' })), h('div', { class:'timer-num', id:'liveTimer', role:'timer' }))),
+        h('div', { class:'stage-meta', id:'liveMeta' }),
+        h('div', { class:'stage' }, h('div', { id:'liveNotice' }), h('div', { class:'qtext', id:'liveText' }), h('div', { class:'buzz-flag', id:'liveFlag', hidden: true }), h('div', { id:'liveResult', class:'liveresult' })), h('div', { class:'controls', id:'liveControls' })),
+      h('aside', { class:'liveside' }, h('div', { id:'chatLog', class:'chatlog', 'aria-live':'polite' }), chatForm(s))));
     ON.drawChat(); ON.lastKey = '';
   }
-  const prac = s.mode === 'practice', key = m.qk + m.phase, me = s.players.find(p=>p.pid === s.you) || {}, host = s.you === s.host, boss = host || me.seat === 'mod';
+  const prac = s.mode === 'practice', key = m.qk + m.phase, me = s.players.find(p=>p.pid === s.you) || {}, host = s.you === s.host, nameOf = (id)=>(s.teams.find(t=>t.id === id) || {}).name || '';
   fill($('liveNotice'), linkNotice());
-  $('liveNA').textContent = s.names.A; $('liveNB').textContent = s.names.B; $('liveSA').textContent = m.scoreA; $('liveSB').textContent = m.scoreB; $('livePB').hidden = prac;
-  ['A','B'].forEach(t=>$('liveP' + t).classList.toggle('buzzed', !!m.buzz && m.buzz.team === t));
   $('liveAt').textContent = `${m.at} of ${m.of}`; $('liveClock').hidden = !m.clock;
   const endBtn = host ? btn('End match', ()=>confirmBox('End this match for everyone?', 'Everyone gets the results so far.', 'End match', ()=>ON.act('end')), 'quiet') : btn('Leave', ()=>confirmBox('Leave this match?', 'You can come back with the same room code.', 'Leave', ()=>ON.leave()), 'quiet');
-  fill($('liveMeta'), m.q && kindBadge(m.q), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(' · ') + (m.stage === 'bonus' && !prac ? ` for ${s.names[m.bonusTeam]}` : '')), endBtn);
-  const flag = $('liveFlag'); flag.hidden = !m.buzz; if (m.buzz){ flag.className = 'buzz-flag ' + (m.buzz.team === 'B' ? 'b' : 'a'); flag.textContent = m.phase === 'judging' ? `${m.buzz.player} answered${m.buzz.typed ? `: ${m.buzz.typed}` : ''}` : `${m.buzz.player}${prac ? '' : ', ' + s.names[m.buzz.team]} buzzed`; }
+  fill($('liveMeta'), m.q && kindBadge(m.q), m.q && h('span', {}, [m.q.category, m.q.type].filter(Boolean).join(' · ') + (m.stage === 'bonus' && !prac ? ` for ${nameOf(m.bonusTeam)}` : '')), host && btn('Teams', teamsDialog), endBtn);
+  const flag = $('liveFlag'); flag.hidden = !m.buzz; if (m.buzz){ flag.className = 'buzz-flag team ' + teamColor(s, m.buzz.team); flag.textContent = m.phase === 'judging' ? `${m.buzz.player} answered${m.buzz.typed ? `: ${m.buzz.typed}` : ''}` : `${m.buzz.player}${prac ? '' : ', ' + nameOf(m.buzz.team)} buzzed`; }
   if (m.q && m.q.question && (m.phase === 'revealed' || (me.seat === 'mod' && m.phase === 'live'))) $('liveText').innerHTML = richHtml(m.q.question);
   if (m.phase === 'break' || s.m.paused) $('liveText').textContent = '';
   const res = $('liveResult');
@@ -316,26 +332,31 @@ function drawLive(root, s){
   else fill(res, m.q && m.q.answer && h('div', { class:'answer-box' }, h('b', {}, 'Answer: '), h('span', { rich: m.q.answer })),
     m.phase === 'revealed' && (m.attempts.length ? m.attempts.map((a, i)=>h('div', { class:'attempt' }, h('span', { class: a.outcome === 'correct' ? 'ok' : 'err' }, `${a.player}${a.typed ? `: "${a.typed}"` : ''} ${ { correct:'✓ correct', neg:'✗ neg', wrong:'✗ wrong' }[a.outcome]}`), a.canRule && btn(a.outcome === 'correct' ? 'Change to wrong' : 'Count it', ()=>ON.act('rule', { i, ok: a.outcome !== 'correct' }), 'mini'))) : h('p', { class:'hint' }, 'Nobody answered.')));
   // Controls are rebuilt only when the situation changes, so typing is never interrupted.
-  const need = [key, m.canBuzz, m.canAnswer, m.canJudge, m.ready.join(), ON.link, s.cfg.answers].join('|');
-  if (need !== ON.lastKey){ ON.lastKey = need; liveControls(s, m, me, boss, prac); }
-  const on = s.players.filter(p=>p.seat === 'A' || p.seat === 'B');
-  fill($('livePeople'), on.map(p=>h('span', { class:'pill ' + p.seat + (p.online ? '' : ' off') + (m.buzz && m.buzz.pid === p.pid ? ' hot' : '') }, p.name, s.captains[p.seat] === p.pid ? ' ★' : '', p.bench ? ' (bench)' : !p.online ? ' (offline)' : m.locked.includes(prac ? p.pid : p.seat) && m.stage === 'toss' && m.phase !== 'revealed' ? ' (out)' : m.phase === 'revealed' && m.ready.includes(p.pid) ? ' ✓' : '')));
+  const need = [key, m.canBuzz, m.canAnswer, m.canJudge, m.ready.join(), ON.link, s.cfg.answers, me.seat, me.bench, s.players.length, prac].join('|');
+  if (need !== ON.lastKey){ ON.lastKey = need; liveControls(s, m, me, host, prac, nameOf); }
+  const pill = (p)=>h('span', { class:'pill' + (p.online ? '' : ' off') + (m.buzz && m.buzz.pid === p.pid ? ' hot' : '') }, p.name, s.captains[p.seat] === p.pid ? ' ★' : '', p.bench ? ' (bench)' : !p.online ? ' (offline)' : m.out.includes(p.pid) ? ' (out)' : m.phase === 'revealed' && m.ready.includes(p.pid) ? ' ✓' : '');
+  fill($('liveScores'), m.teams.map(t=>h('div', { class:`scorecard ${teamColor(s, t.id)}${m.buzz && m.buzz.team === t.id ? ' buzzed' : ''}` }, h('div', { class:'tname' }, t.name), h('div', { class:'tscore' }, t.score), h('div', { class:'livepeople' }, s.players.filter(p=>p.seat === t.id).map(pill)))));
   ON.drawTimers();
 }
-function liveControls(s, m, me, boss, prac){
-  const box = $('liveControls'), plays = (me.seat === 'A' || me.seat === 'B') && !me.bench, kbd = (k)=>h('kbd', {}, k), old = $('liveAnswer');
+function liveControls(s, m, me, host, prac, nameOf){
+  const box = $('liveControls'), plays = s.teams.some(t=>t.id === me.seat) && !me.bench, kbd = (k)=>h('kbd', {}, k), old = $('liveAnswer');
   const keep = old && ON.answerKey === m.qk + m.stage ? old.value : '';
   let kids = [], focus = false;
-  if (m.phase === 'break') kids = [boss ? btn('Start second half', ()=>ON.act('half'), 'primary') : h('p', { class:'hint' }, 'Waiting for the second half.')];
+  if (m.phase === 'break') kids = [host ? btn('Start second half', ()=>ON.act('half'), 'primary') : h('p', { class:'hint' }, 'Waiting for the second half.')];
   else if (m.canAnswer && s.cfg.answers === 'typed'){
     const i = h('input', { type:'text', id:'liveAnswer', maxlength: 200, value: keep, autocomplete:'off', autocapitalize:'off', spellcheck:'false', 'aria-label':'Your answer', placeholder: m.stage === 'bonus' ? 'Your team\'s answer' : 'Your answer', style:'max-width:420px', onkeydown: (e)=>{ if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); ON.answer(i.value); } } });
     ON.answerKey = m.qk + m.stage; focus = true; kids = [i, h('button', { type:'button', class:'primary', onclick: ()=>ON.answer(i.value) }, 'Submit', kbd('Enter'))];
   } else if (m.canAnswer) kids = [h('button', { type:'button', class:'primary', onclick: ()=>ON.act('said', { heard: ON.play.heard, done: ON.play.done }) }, 'I\'ve said it', kbd('Space'))];
   else if (m.canJudge) kids = [h('button', { type:'button', class:'good', onclick: ()=>ON.act('judge', { ok: true }) }, 'Correct', kbd('C')), h('button', { type:'button', class:'bad', onclick: ()=>ON.act('judge', { ok: false }) }, 'Wrong', kbd('X'))];
-  else if (m.phase === 'revealed'){ const r = m.ready.includes(s.you); kids = [plays && h('button', { type:'button', class:'primary', disabled: r, onclick: ()=>ON.act('ready') }, r ? 'Waiting for others' : 'Ready', !r && kbd('Space')), boss && h('button', { type:'button', onclick: ()=>ON.act('next') }, 'Next now', kbd('N'))]; }
-  else if (m.stage === 'toss' && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn ' + (me.seat === 'B' ? 'b' : 'a'), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'BUZZ' : 'Locked out', kbd('Space'))];
-  else kids = [h('p', { class:'hint' }, m.phase === 'answering' ? `${m.buzz.player} is answering` : m.phase === 'judging' ? 'Waiting for a ruling' : m.stage === 'bonus' && plays && (prac || m.bonusTeam === me.seat) ? 'Talk it over. Your captain gives the answer.' : m.stage === 'bonus' ? `${s.names[m.bonusTeam]} is working on the bonus` : 'Listening')];
-  if (boss && ['reading','live'].includes(m.phase)) kids.push(btn('Skip', ()=>ON.act('skip'), 'quiet'));
+  else if (m.phase === 'revealed'){
+    const r = m.ready.includes(s.you), who = s.players.filter(p=>p.online && !p.bench && p.pid !== s.host && s.teams.some(t=>t.id === p.seat));
+    kids = host ? [h('button', { type:'button', class:'primary', onclick: ()=>ON.act('next') }, 'Next question', kbd('Space')), who.length > 0 && h('p', { class:'hint inline' }, `${who.filter(p=>m.ready.includes(p.pid)).length} of ${who.length} ready`)]
+      : [plays && h('button', { type:'button', class:'primary', disabled: r, onclick: ()=>ON.act('ready') }, r ? 'Ready ✓' : 'Ready', !r && kbd('Space')), h('p', { class:'hint inline' }, 'The host moves on when they choose.')];
+  }
+  else if (m.stage === 'toss' && plays && ['reading','live'].includes(m.phase)) kids = [h('button', { type:'button', id:'liveBuzz', class:'buzz-btn team ' + teamColor(s, me.seat), disabled: !m.canBuzz, onpointerdown: (e)=>{ e.preventDefault(); ON.buzz(); }, onclick: ()=>ON.buzz() }, m.canBuzz ? 'BUZZ' : 'Locked out', kbd('Space'))];
+  else kids = [h('p', { class:'hint' }, m.phase === 'answering' ? `${m.buzz.player} is answering` : m.phase === 'judging' ? 'Waiting for a ruling' : m.stage === 'bonus' && plays && (prac || m.bonusTeam === me.seat) ? 'Talk it over. Your captain gives the answer.' : m.stage === 'bonus' ? `${nameOf(m.bonusTeam)} is working on the bonus` : 'Listening')];
+  if (host && ['reading','live'].includes(m.phase)) kids.push(btn('Show answer', ()=>ON.act('show'), 'quiet', { title:'End this question and show its answer' }));
+  if (host && ['reading','live','answering','judging'].includes(m.phase)) kids.push(btn('Skip question', ()=>ON.act('skip'), 'quiet', { title:'Throw this question out. It will not count.' }));
   fill(box, kids); if (focus) $('liveAnswer').focus();
 }
 document.addEventListener('keydown', (e)=>{
@@ -345,7 +366,7 @@ document.addEventListener('keydown', (e)=>{
   if (space) e.preventDefault(); if (e.repeat) return;
   if (space && m.canBuzz) ON.buzz();
   else if (space && m.canAnswer && ON.s.cfg.answers === 'spoken') ON.act('said', { heard: ON.play.heard, done: ON.play.done });
-  else if (space && m.phase === 'revealed' && performance.now() - (ON.revealedAt || 0) > 500) ON.act('ready');
+  else if (space && m.phase === 'revealed' && performance.now() - (ON.revealedAt || 0) > 700) ON.act(ON.s.you === ON.s.host ? 'next' : 'ready');
   else if (m.canJudge && (k === 'c' || k === 'x')) ON.act('judge', { ok: k === 'c' });
   else if (k === 'n' && m.phase === 'revealed') ON.act('next');
 });

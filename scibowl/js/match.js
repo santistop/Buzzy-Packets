@@ -338,6 +338,9 @@ async function endMatch(){
   }
   go('end', m); drawBuzzers();
 }
+// Teams with scores, for new matches and ones saved before teams could be added.
+const teamsOf = (m)=> m.teams || (m.solo || m.practice ? [{ id:'A', name: m.labelA, score: m.scoreA }] : [{ id:'A', name: m.labelA, score: m.scoreA }, { id:'B', name: m.labelB, score: m.scoreB }]);
+const teamNameIn = (m, id)=> (teamsOf(m).find(t=>t.id === id) || {}).name || '';
 RENDER.end = function(m){
   const teamOnly = m.practice, room = m.online && ON;
   const done = m.log.filter(e=>e.closed);
@@ -347,7 +350,7 @@ RENDER.end = function(m){
   const flagged = done.map(e=>m.qs[e.uid]).filter(q=>markOf(q.uid).flagged);
   const negs = done.flatMap(e=>e.attempts).filter(a=>a.outcome === 'neg').length;
   fill($('screen-end'), h('div', { class:'page' }, h('h1', {}, 'Results: ' + m.title),
-    h('div', { class:'final' }, h('div', { style:'color:var(--team-a)' }, h('b', {}, m.scoreA), m.solo ? 'points' : m.labelA), !m.solo && !teamOnly && h('div', { style:'color:var(--team-b)' }, h('b', {}, m.scoreB), m.labelB)),
+    h('div', { class:'final' }, teamsOf(m).map((t, i)=>({ ...t, i })).sort((a, b)=>b.score - a.score).map(t=>h('div', { class:'tc' + t.i % 8 }, h('b', {}, t.score), m.solo ? 'points' : t.name + (t.gone ? ' (deleted)' : '')))),
     h('p', { class:'hint', style:'text-align:center' }, `${mine.filter(x=>x.o === 'correct').length} of ${done.length} correct, ${plural(negs, 'neg')}` + (m.gift ? `. Negs would have given an opponent ${m.gift} points.` : '.')),
     h('div', { class:'actions', style:'justify-content:center;margin-top:1.2rem' },
       btn('Download results', ()=>downloadReport(m), 'primary', { disabled: !done.length }),
@@ -357,7 +360,7 @@ RENDER.end = function(m){
       !m.online && btn('Play again', ()=>startMatch(m.title, m.sets.map(s=>({ tossup: s.t ? m.qs[s.t] : null, bonuses: s.b.map(u=>m.qs[u]) })))),
       btn('Back to packets', ()=>go('home'), 'quiet')),
     h('p', { class:'hint', style:'text-align:center;margin-top:.6rem' }, 'Attach the results file to the Claude chat that wrote the packet for an overview of strengths and weaknesses.'),
-    by.size > 0 && h('section', { class:'card' }, h('h2', {}, m.solo ? 'By topic' : teamOnly ? 'Answered by the team, by topic' : 'Answered by either team, by topic'), topicTable([...by].map(([k, t])=>({ name: k, n: t.n, c: t.c, negs: t.g })))),
+    by.size > 0 && h('section', { class:'card' }, h('h2', {}, m.solo ? 'By topic' : teamOnly ? 'Answered by the team, by topic' : 'Answered by any team, by topic'), topicTable([...by].map(([k, t])=>({ name: k, n: t.n, c: t.c, negs: t.g })))),
     m.online && playerTable(m),
     flagged.length > 0 && h('section', {}, h('h2', {}, `Flagged questions (${flagged.length})`), flagged.map(q=>h('div', { class:'result' }, h('div', { class:'actions' }, kindBadge(q), h('span', { class:'hint' }, topicLine(q))), h('p', { rich: q.question, style:'white-space:pre-wrap' }), h('p', { class:'ok', rich:'Answer: ' + q.answer }))))));
 };
@@ -374,7 +377,7 @@ function playerStats(m){
 function playerTable(m){
   const rows = playerStats(m); if (!rows.length) return null;
   return h('section', { class:'card' }, h('h2', {}, 'By player'), h('div', { class:'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Player'), !m.practice && h('th', {}, 'Team'), ...['Toss-ups right','Negs','Toss-ups wrong','Bonuses given right','Bonuses given wrong'].map(x=>h('th', { class:'r' }, x)))),
-    h('tbody', {}, rows.map(r=>h('tr', {}, h('td', {}, r.name), !m.practice && h('td', {}, r.team === 'A' ? m.labelA : m.labelB), ...[r.tc, r.neg, r.tw, r.bc, r.bw].map(x=>h('td', { class:'r' }, x))))))));
+    h('tbody', {}, rows.map(r=>h('tr', {}, h('td', {}, r.name), !m.practice && h('td', {}, teamNameIn(m, r.team)), ...[r.tc, r.neg, r.tw, r.bc, r.bw].map(x=>h('td', { class:'r' }, x))))))));
 }
 function topicTable(rows){
   return h('div', { class:'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Topic'), h('th', {}, 'Accuracy'), h('th', { class:'r' }, 'Correct'), h('th', { class:'r' }, 'Negs'))),

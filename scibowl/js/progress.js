@@ -23,7 +23,7 @@ RENDER.progress = function(){
       timing(toss)
     ] : h('p', { class:'hint', style:'margin-top:1.2rem' }, 'No results yet for this choice. Play or read a packet and they will show up here.'),
     S.sessions.length > 0 && h('section', {}, h('h2', {}, 'Past matches'), S.sessions.map(s=>h('div', { class:'packet' },
-      h('div', {}, h('b', {}, s.m.title), h('p', { class:'hint' }, `${new Date(s.at).toLocaleString([], { dateStyle:'medium', timeStyle:'short' })} · ${s.m.solo ? `${s.m.scoreA} points` : `${s.m.labelA} ${s.m.scoreA}, ${s.m.labelB} ${s.m.scoreB}`} · ${plural(s.m.log.filter(e=>e.closed).length, 'question')}`)),
+      h('div', {}, h('b', {}, s.m.title), h('p', { class:'hint' }, `${new Date(s.at).toLocaleString([], { dateStyle:'medium', timeStyle:'short' })} · ${s.m.solo ? `${s.m.scoreA} points` : teamsOf(s.m).map(t=>`${t.name} ${t.score}`).join(', ')} · ${plural(s.m.log.filter(e=>e.closed).length, 'question')}`)),
       h('div', { class:'actions' }, btn('Open', ()=>go('end', s.m)), btn('Download results', ()=>downloadReport(s.m)),
         btn('Delete', ()=>confirmBox('Delete this match?', 'Its answers will also be removed from your progress.', 'Delete match', async ()=>{
           S.sessions = S.sessions.filter(x=>x !== s); const gone = S.attempts.filter(a=>a.sessionId === s.id); S.attempts = S.attempts.filter(a=>a.sessionId !== s.id);
