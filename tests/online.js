@@ -65,11 +65,11 @@ function room(teams, seats, cfg = {}){
     g.act('a1','buzz',{ done: true }); await g.phase('answering'); g.act('a1','answer',{ text:'right' }); g.act('a1','next'); ok('bossup belongs to nobody', [g.m().stage, g.m().bonusTeam], ['bonus',null]);
     await g.phase('live'); ok('anyone can buzz, nobody just types', [g.P.a2.m.canBuzz, g.P.b1.m.canBuzz, g.P.a1.m.canAnswer], [true,true,false]); ok('bonus window is kept', g.m().total, 5);
     await sleep(1000); g.act('b1','buzz',{ done: true }); await g.phase('answering'); await sleep(400); g.act('b1','answer',{ text:'no' }); ok('a miss is not a neg and leaves the rest of the time', [g.r.entry().attempts[0].outcome, g.score(), g.m().phase, g.P.b1.m.canBuzz, g.P.a2.m.canBuzz, g.P.a2.m.left > 3.6 && g.P.a2.m.left < 4.1], ['wrong',[4,0],'live',false,true,true]);
-    g.act('a2','buzz',{ done: true }); await g.phase('answering'); g.act('a2','answer',{ text:'bonus' }); ok('worth bonus points', g.score(), [14,0]);
+    g.act('a2','buzz',{ done: true }); await g.phase('answering'); g.act('a2','answer',{ text:'bonus' }); ok('worth 4 points', g.score(), [8,0]);
     g.act('a1','next'); await g.phase('live'); await g.phase('revealed'); g.act('a1','next'); ok('read even when the toss-up was missed', [g.m().stage, g.m().setIdx], ['bonus',1]);
-    g.r.hold = true; await sleep(30); g.act('a1','buzz',{ heard: 2 }); await g.phase('answering'); g.act('a1','answer',{ text:'no' }); ok('interrupting a bossup wrongly costs nothing, and it is re-read', [g.r.entry().attempts[0].outcome, g.score(), g.m().phase, g.P.b1.m.canBuzz], ['wrong',[14,0],'reading',true]);
+    g.r.hold = true; await sleep(30); g.act('a1','buzz',{ heard: 2 }); await g.phase('answering'); g.act('a1','answer',{ text:'no' }); ok('interrupting a bossup wrongly costs nothing, and it is re-read', [g.r.entry().attempts[0].outcome, g.score(), g.m().phase, g.P.b1.m.canBuzz], ['wrong',[8,0],'reading',true]);
     g.act('b1','buzz',{ heard: 1 }); await g.phase('answering'); g.r.leave('b1'); ok('leaving mid-answer ends it once every team is out', g.m().phase, 'revealed');
-    g.act('a1','rule',{ i: 1, ok: true }); ok('host can overrule a bossup', g.score(), [14,10]); g.r.destroy();
+    g.act('a1','rule',{ i: 1, ok: true }); ok('host can overrule a bossup', g.score(), [8,4]); g.r.destroy();
   }
   { // bossups in a one-team practice, and turned off after toss-up misses
     const g = room(1, { a:'A', b:'A' }, { bossup: true }); g.r.start('T', sets(2)); await g.phase('live'); g.act('a','show'); g.act('a','next'); await g.phase('live'); g.act('b','buzz',{ done: true }); await g.phase('answering'); g.act('b','answer',{ text:'x' }); ok('teammates buzz for themselves', [g.P.a.m.canBuzz, g.P.b.m.canBuzz], [true,false]); g.r.destroy();

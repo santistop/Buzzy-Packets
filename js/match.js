@@ -171,7 +171,7 @@ function judge(correct){
   entry().attempts.push(a); M.pending = null;
   playSound(correct ? 'correct' : 'wrong');
   if (correct){
-    M[team === 'A' ? 'scoreA' : 'scoreB'] += toss ? M.rules.tossPts : M.rules.bonusPts;
+    M[team === 'A' ? 'scoreA' : 'scoreB'] += toss ? M.rules.tossPts : M.rules.bossup ? BOSSUP_POINTS : M.rules.bonusPts;
     if (toss) M.bonusTeam = team;
     reveal(); return;
   }

@@ -323,7 +323,7 @@ class Referee {
     this.snaps.push(JSON.stringify({ scores: Object.fromEntries(m.teams.map(t=>[t.id, t.score])), gift: m.gift, bonusTeam: m.bonusTeam, buzz: m.buzz, attempts: this.entry().attempts }));
     a.outcome = ok ? 'correct' : toss && a.interrupted ? 'neg' : 'wrong';
     this.entry().attempts.push(a); m.buzz = null;
-    if (ok){ m.teams.find(t=>t.id === team).score += toss ? m.rules.tossPts : m.rules.bonusPts; if (toss) m.bonusTeam = team; this.reveal(); return; }
+    if (ok){ m.teams.find(t=>t.id === team).score += toss ? m.rules.tossPts : m.rules.bossup ? BOSSUP_POINTS : m.rules.bonusPts; if (toss) m.bonusTeam = team; this.reveal(); return; }
     if (a.outcome === 'neg'){ if (this.practice) m.gift += m.rules.negPts; else m.teams.forEach(t=>{ if (t.id !== team && !t.gone) t.score += m.rules.negPts; }); }
     const left = this.open && !final && (!this.practice || this.R.cfg.keepGoing) && this.list().some(p=>this.playing(p) && !this.out(p));
     if (!left){ this.reveal(); return; }

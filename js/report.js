@@ -17,7 +17,7 @@ function buildReport(m){
     `- Played: ${new Date(m.startedAt).toLocaleString()}`,
     one ? `- Score: ${teamsOf(m)[0].score}${m.rules.official ? `. Negs would have given an opponent ${m.gift} points` : ''}` : `- Score: ${teamsOf(m).map(t=>`${t.name} ${t.score}`).join(', ')}${m.rules.official ? ` (each neg gives every other team ${m.rules.negPts})` : ' (negs do not change the score)'}`,
     `- Questions completed: ${entries.length}`, `- Time to answer: ${m.rules.toss}s toss-up, ${m.rules.bonus}s bonus`,
-    m.rules.bossup ? '- Bonuses were played as bossups: open to every team, with a buzz' : null, m.clock ? `- Format: two ${m.clock.length / 60}-minute halves` : null, '',
+    m.rules.bossup ? '- Bonuses were played as bossups: open to every team, with a buzz, for 4 points' : null, m.clock ? `- Format: two ${m.clock.length / 60}-minute halves` : null, '',
     '## What the results mean', '', '- **CORRECT**: answered correctly', '- **NEG**: interrupted a toss-up before it was fully read and answered wrong',
     '- **WRONG**: answered wrong after the full question, or on a bonus', `- **NO ANSWER**: ${one ? 'nobody answered' : m.rules.bossup ? 'did not answer (another team may have)' : 'did not answer (the other team may have, and only the team that won a toss-up gets its bonus)'}`,
     m.online ? '- Typed answers were checked automatically, and the host could overrule the result.' : '- Answers were judged by hand. "My answer" appears only where it was typed in.', '- Raised text is written ^{ } and lowered text _{ }.', ''];

@@ -286,6 +286,7 @@ function packetWarnings(questions){
 }
 
 // Pairs toss-ups with bonuses by round and number, not by document order.
+const BOSSUP_POINTS = 4;   // a bonus open to every team counts like a toss-up
 function buildSets(questions){
   const groups = new Map();
   questions.forEach((q, i)=>{
