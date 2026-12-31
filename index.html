@@ -5,16 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file: blob:; style-src 'self' file: 'unsafe-inline'; connect-src *; img-src 'self' file: data: blob:; font-src 'self' file: data:">
 <title>Buzzy</title>
+<script src="js/theme.js?v=14"></script>
+<style>
+/* Loading screen. Kept here so it still works if the style files don't arrive. */
+.boot{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4rem;padding:2rem;text-align:center;background:#EDF1F6;color:#17202E;font:1rem/1.5 'Atkinson Hyperlegible Next',system-ui,sans-serif}
+[data-theme=dark] .boot{background:#1A2433;color:#F2F5FA}
+.boot b{font:800 2.6rem/1 'Gabarito',system-ui,sans-serif;letter-spacing:-.02em}
+.boot p{margin:0;max-width:44ch;min-height:3em;animation:boot-late .3s 8s backwards!important}
+.buzzer{position:relative;width:104px;height:104px}
+.buzzer::before,.buzzer::after{content:'';position:absolute;inset:0;border-radius:50%}
+.buzzer::before{background:#C79400;transform:translateY(12px)}
+.buzzer::after{background:#FFCB1F;animation:buzzer-press 1.5s infinite}
+@keyframes buzzer-press{0%,45%{transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.4)}55%,62%{transform:translateY(10px);animation-timing-function:cubic-bezier(.16,1,.3,1)}100%{transform:none}}
+@keyframes boot-late{from{opacity:0;visibility:hidden}}
+</style>
 <meta name="library" content="library/manifest.json">
-<link rel="stylesheet" href="css/fonts.css?v=13">
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/fonts.css?v=14">
+<link rel="stylesheet" href="css/app.css?v=14">
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><div class="mark"></div><span>Buzzy</span></div>
   <nav id="nav" aria-label="Main"></nav>
 </header>
-<main class="screen active" id="screen-home"><p style="padding:2rem;font:1rem/1.5 system-ui,sans-serif">Loading… If this message stays, the app can't find its other files. Unzip the whole folder first, then open index.html from the unzipped folder.</p></main>
+<main class="screen active" id="screen-home"><div class="boot"><div class="buzzer"></div><b role="status" aria-label="Buzzy is loading">Buzzy</b><p>This is taking longer than usual. Refresh the page, or check your connection. If you opened this from a downloaded folder, unzip the folder first.</p></div></main>
 <main class="screen" id="screen-review"></main>
 <main class="screen" id="screen-setup"></main>
 <main class="screen" id="screen-reader"></main>
@@ -44,25 +58,25 @@
   </div>
 </main>
 <div class="sr" aria-live="polite" id="live"></div>
-<script src="js/richtext.js?v=13"></script>
-<script src="js/parser.js?v=13"></script>
-<script src="js/ui.js?v=13"></script>
-<script src="js/storage.js?v=13"></script>
-<script src="js/speech.js?v=13"></script>
-<script src="js/data.js?v=13"></script>
-<script src="js/home.js?v=13"></script>
-<script src="js/review.js?v=13"></script>
-<script src="js/setup.js?v=13"></script>
-<script src="js/match.js?v=13"></script>
-<script src="js/buzzers.js?v=13"></script>
-<script src="js/answers.js?v=13"></script>
-<script src="js/referee.js?v=13"></script>
-<script src="js/relay.js?v=13"></script>
-<script src="js/room.js?v=13"></script>
-<script src="js/report.js?v=13"></script>
-<script src="js/reader.js?v=13"></script>
-<script src="js/progress.js?v=13"></script>
-<script src="js/settings.js?v=13"></script>
-<script src="js/main.js?v=13"></script>
+<script src="js/richtext.js?v=14"></script>
+<script src="js/parser.js?v=14"></script>
+<script src="js/ui.js?v=14"></script>
+<script src="js/storage.js?v=14"></script>
+<script src="js/speech.js?v=14"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/home.js?v=14"></script>
+<script src="js/review.js?v=14"></script>
+<script src="js/setup.js?v=14"></script>
+<script src="js/match.js?v=14"></script>
+<script src="js/buzzers.js?v=14"></script>
+<script src="js/answers.js?v=14"></script>
+<script src="js/referee.js?v=14"></script>
+<script src="js/relay.js?v=14"></script>
+<script src="js/room.js?v=14"></script>
+<script src="js/report.js?v=14"></script>
+<script src="js/reader.js?v=14"></script>
+<script src="js/progress.js?v=14"></script>
+<script src="js/settings.js?v=14"></script>
+<script src="js/main.js?v=14"></script>
 </body>
 </html>

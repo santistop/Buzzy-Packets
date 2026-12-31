@@ -217,7 +217,7 @@ function drawRoom(){
   document.body.classList.toggle('playing', !!(s && s.m));
   if (!s || (ON.link !== 'open' && !ON.isHost && ON.link !== 'lost')){
     const failed = ON.link === 'failed';
-    fill(root, h('div', { class:'page' }, h('h1', {}, failed ? 'Could not join' : 'Connecting…'), h('p', { class:'hint', style:'margin-bottom:1rem' }, failed ? ON.why : `Looking for room ${ON.code}`), h('div', { class:'actions' }, failed && btn('Try again', ()=>{ ON.tries = 0; ON.link = 'connecting'; ON.connect(); drawRoom(); }, 'primary'), btn('Back', ()=>ON.leave())))); return;
+    fill(root, h('div', { class:'page' }, !failed && h('div', { class:'buzzer small' }), h('h1', {}, failed ? 'Could not join' : 'Connecting…'), h('p', { class:'hint', style:'margin-bottom:1rem' }, failed ? ON.why : `Looking for room ${ON.code}`), h('div', { class:'actions' }, failed && btn('Try again', ()=>{ ON.tries = 0; ON.link = 'connecting'; ON.connect(); drawRoom(); }, 'primary'), btn('Back', ()=>ON.leave())))); return;
   }
   if (s.m) drawLive(root, s); else if (s.paused) drawPaused(root, s); else drawLobby(root, s);
 }
