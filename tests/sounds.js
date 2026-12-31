@@ -1,0 +1,21 @@
+// node tests/sounds.js  ->  which sound each device plays online
+global.document = { addEventListener(){} }; global.window = {};
+const { soundFor } = require('../js/sounds.js');
+let bad = 0, n = 0; const is = (name, got, want)=>{ n++; if (JSON.stringify(got) !== JSON.stringify(want)){ bad++; console.log('FAIL', name, got); } };
+const s = (phase, x = {}, mode = 'scrimmage')=>({ mode, teams:[{ id:'A' },{ id:'B' },{ id:'C' }], players:[{ pid:'p' },{ pid:'q' },{ pid:'r' }], m:{ at:1, stage:'toss', open:true, phase, ...x } });
+const by = (pid, team)=>({ buzz:{ pid, team } }), tried = (...o)=>({ attempts: o.map(outcome=>({ outcome })) });
+is('my team buzzes', soundFor(s('reading'), s('answering', by('p','A'))), ['buzz', 0]);
+is('another team buzzes', soundFor(s('live'), s('answering', by('r','C'))), ['buzz', 2]);
+is('a teammate in practice', soundFor(s('reading', {}, 'practice'), s('answering', by('q','A'), 'practice')), ['buzz', 1]);
+is('no repeat while answering', soundFor(s('answering', by('p','A')), s('answering', by('p','A'))), null);
+is('right', soundFor(s('answering', by('p','A')), s('revealed', tried('neg','correct'))), ['correct']);
+is('wrong, question goes on', soundFor(s('answering', by('p','A')), s('reading')), ['wrong']);
+is('wrong after judging', soundFor(s('judging', by('p','A')), s('revealed', tried('wrong'))), ['wrong']);
+is('nobody buzzed', soundFor(s('live'), s('revealed', tried())), ['time']);
+is('time after an earlier miss', soundFor(s('live'), s('revealed', tried('wrong'))), ['time']);
+is('bonus answered right', soundFor(s('live',{ stage:'bonus', open:false }), s('revealed',{ stage:'bonus', open:false, ...tried('correct') })), ['correct']);
+is('bonus answered wrong', soundFor(s('live',{ stage:'bonus', open:false }), s('revealed',{ stage:'bonus', open:false, ...tried('wrong') })), ['wrong']);
+is('skipped', soundFor(s('answering', by('p','A')), s('reading',{ at:2 })), null);
+is('ruling changed', soundFor(s('revealed', tried('wrong')), s('revealed', tried('correct'))), null);
+is('just joined', soundFor(null, s('answering', by('p','A'))), null);
+console.log(bad ? `${bad} of ${n} sound checks failed` : `All ${n} sound checks passed`); process.exit(bad ? 1 : 0);

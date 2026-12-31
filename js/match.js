@@ -109,7 +109,7 @@ function startTimer(){
     const now = performance.now(); run.remaining -= (now - at) / 1000; at = now;
     if (M.rules.cues && cur().kind === 'BONUS' && run.total >= 10 && run.remaining <= 5 && run.remaining > 0 && !run.warned){ run.warned = true; say('Five seconds'); }
     if (run.remaining > 0){ drawTimer(run.remaining, run.total); return; }
-    run.remaining = 0; clearInterval(run.timer); drawTimer(0, run.total);
+    run.remaining = 0; clearInterval(run.timer); drawTimer(0, run.total); playSound('time');
     if (M.rules.cues) say('Time', { onDone: ()=>{ if (M && M.phase === 'live') reveal(); } }); else reveal();
   }, 100);
 }
@@ -147,7 +147,7 @@ function buzz(team, player){
   if (!canBuzz(team)) return false;
   const q = cur(), interrupted = M.phase === 'reading' && !run.fullyRead;
   M.pending = { team, player: player || '', interrupted, heard: run.heard, sure: run.sure, total: wordsOf(q.question).length, seconds: interrupted ? null : Math.max(0, run.total - run.remaining) };
-  halt();
+  halt(); playSound('buzz', team === 'B' ? 1 : 0);
   M.phase = 'buzzed'; M.buzzedTeam = team; M.answerShown = false; run.buzzAt = performance.now(); run.peek = false;
   announce((player || label(team)) + ' buzzed in');
   drawFlag(); drawControls();
@@ -169,6 +169,7 @@ function judge(correct){
   const q = cur(), a = M.pending, team = a.team, toss = q.kind !== 'BONUS';
   a.outcome = correct ? 'correct' : toss && a.interrupted ? 'neg' : 'wrong';
   entry().attempts.push(a); M.pending = null;
+  playSound(correct ? 'correct' : 'wrong');
   if (correct){
     M[team === 'A' ? 'scoreA' : 'scoreB'] += toss ? M.rules.tossPts : M.rules.bonusPts;
     if (toss) M.bonusTeam = team;

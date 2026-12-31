@@ -113,7 +113,7 @@ const dbPutAll = (s, list)=> list.length ? dbRun(s, 'readwrite', o=>{ list.forEa
 const PREFS_KEY = 'scibowlReaderPrefs';
 const PREF_DEFAULTS = {
   playerName:'', mode:'solo', teamAName:'Team A', teamBName:'Team B', tossSeconds:5, bonusSeconds:20, tossPoints:4, bonusPoints:10, negPoints:4,
-  official:true, alwaysBonus:false, bossup:false, cues:true, askTyped:true, autoRead:true, voiceName:'', rate:1,
+  official:true, alwaysBonus:false, bossup:false, cues:true, sounds:true, soundLevel:0.6, askTyped:true, autoRead:true, voiceName:'', rate:1,
   theme:'system', look: 2, textScale:1, lineHeight:1.5, manifestUrl:'', kinds:'pairs', shuffle:false, format:'practice', readerPos:{}
 };
 let prefs = { ...PREF_DEFAULTS };

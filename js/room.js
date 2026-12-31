@@ -117,6 +117,7 @@ class Room {
   onState(s){
     const was = this.s, m = s.m, wm = was && was.m;
     this.s = s; this.at = performance.now();
+    const fx = soundFor(was, s); if (fx) playSound(...fx);
     if (m && ['answering','judging','revealed','break'].includes(m.phase) && (!wm || wm.phase !== m.phase || wm.qk !== m.qk)){ stopSpeech(); this.play.stopped = m.qk; if (m.phase === 'revealed') this.revealedAt = performance.now(); }
     if (m && m.phase === 'answering' && m.buzz) announce(m.buzz.player + ' buzzed in');
     this.warned = m && wm && wm.qk === m.qk && wm.phase === m.phase ? this.warned : false;
